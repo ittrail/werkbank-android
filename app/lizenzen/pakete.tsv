@@ -1,0 +1,17 @@
+# Maven-Gruppe oder ihr Anfang, dann der Name auf der Lizenzseite. Ein Strich: nur Anmerkungen für Übersetzer, davon steckt in der fertigen App keine Klasse.
+androidx	AndroidX (Compose, Core, Activity, Lifecycle, CameraX, Media3, WebKit)
+org.jetbrains.kotlin	Kotlin, kotlinx.coroutines
+org.jetbrains.kotlinx	Kotlin, kotlinx.coroutines
+com.google.guava	Guava
+com.google.dagger	Dagger, javax.inject
+javax.inject	Dagger, javax.inject
+net.java.dev.jna	JNA
+io.github.zxing-cpp	ZXing-C++
+org.jetbrains	-
+org.jspecify	-
+jakarta.inject	-
+com.google.auto.value	-
+com.google.code.findbugs	-
+com.google.errorprone	-
+com.google.j2objc	-
+org.checkerframework	-

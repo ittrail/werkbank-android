@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="terminal_name">Terminal</string>
+  <string name="terminal_show_keyboard">Tastatur zeigen</string>
+  <string name="terminal_sized_elsewhere">Größe bestimmt gerade ein anderes Gerät</string>
+  <string name="terminal_answering">Deine Antwort ist unterwegs.</string>
+  <string name="terminal_refused">Das Getippte ging nicht hinaus. Warte kurz und tipp es dann noch einmal.</string>
+  <string name="terminal_take_size">Hier übernehmen</string>
+  <string name="terminal_to_end">Ans Ende</string>
+  <string name="terminal_copy">Kopieren</string>
+  <string name="terminal_paste">Einfügen</string>
+  <string name="terminal_select_all">Alles auswählen</string>
+  <string name="terminal_share">Teilen</string>
+  <string name="terminal_find">In diesem Terminal suchen</string>
+  <string name="terminal_find_count">%1$d von %2$d</string>
+  <string name="terminal_find_none">Kein Treffer</string>
+  <string name="terminal_find_previous">Früherer Treffer</string>
+  <string name="terminal_find_next">Späterer Treffer</string>
+  <string name="terminal_find_close">Suche schließen</string>
+  <string name="terminal_key_esc">Esc</string>
+  <string name="terminal_key_tab">Tab</string>
+  <string name="terminal_key_ctrl">Strg</string>
+  <string name="terminal_key_enter">Enter</string>
+  <string name="terminal_say_esc">Escape</string>
+  <string name="terminal_say_tab">Tabulator</string>
+  <string name="terminal_say_back_tab">Umschalt und Tabulator</string>
+  <string name="terminal_say_ctrl">Steuerung, gilt für die nächste Taste</string>
+  <string name="terminal_say_up">Pfeil hoch</string>
+  <string name="terminal_say_down">Pfeil runter</string>
+  <string name="terminal_say_left">Pfeil links</string>
+  <string name="terminal_say_right">Pfeil rechts</string>
+  <string name="terminal_say_slash">Schrägstrich</string>
+  <string name="terminal_say_keyboard_show">Tastatur zeigen</string>
+  <string name="terminal_say_keyboard_hide">Tastatur ausblenden</string>
+  <string name="terminal_say_answer">Antwort %1$s</string>
+</resources>

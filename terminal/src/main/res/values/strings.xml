@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="terminal_name">Terminal</string>
+  <string name="terminal_show_keyboard">show the keyboard</string>
+  <string name="terminal_sized_elsewhere">Another device is setting the size</string>
+  <string name="terminal_answering">Your answer is on its way.</string>
+  <string name="terminal_refused">What you typed was not sent. Wait a moment, then type it again.</string>
+  <string name="terminal_take_size">Take over here</string>
+  <string name="terminal_to_end">To the end</string>
+  <string name="terminal_copy">Copy</string>
+  <string name="terminal_paste">Paste</string>
+  <string name="terminal_select_all">Select all</string>
+  <string name="terminal_share">Share</string>
+  <string name="terminal_find">Find in this terminal</string>
+  <string name="terminal_find_count">%1$d of %2$d</string>
+  <string name="terminal_find_none">No match</string>
+  <string name="terminal_find_previous">Earlier match</string>
+  <string name="terminal_find_next">Later match</string>
+  <string name="terminal_find_close">Close the search</string>
+  <string name="terminal_key_esc">Esc</string>
+  <string name="terminal_key_tab">Tab</string>
+  <string name="terminal_key_ctrl">Ctrl</string>
+  <string name="terminal_key_enter">Enter</string>
+  <string name="terminal_say_esc">Escape</string>
+  <string name="terminal_say_tab">Tab key</string>
+  <string name="terminal_say_back_tab">Shift and Tab</string>
+  <string name="terminal_say_ctrl">Control, applies to the next key</string>
+  <string name="terminal_say_up">Up arrow</string>
+  <string name="terminal_say_down">Down arrow</string>
+  <string name="terminal_say_left">Left arrow</string>
+  <string name="terminal_say_right">Right arrow</string>
+  <string name="terminal_say_slash">Slash</string>
+  <string name="terminal_say_keyboard_show">Show the keyboard</string>
+  <string name="terminal_say_keyboard_hide">Hide the keyboard</string>
+  <string name="terminal_say_answer">Answer %1$s</string>
+</resources>

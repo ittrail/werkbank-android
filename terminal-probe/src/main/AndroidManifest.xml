@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application android:label="Terminalprobe" android:theme="@style/Probe" android:allowBackup="false" android:supportsRtl="true">
+    <profileable android:shell="true" />
+    <activity android:name=".ProbeActivity" android:exported="true" android:windowSoftInputMode="stateHidden|adjustResize"
+      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|navigation|uiMode">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

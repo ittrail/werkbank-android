@@ -1,0 +1,5 @@
+// Aus Rust erzeugte Datenklassen: Sie ändern sich nie, der Compiler sieht es ihnen nur nicht an
+at.ittrail.werkbank.kern.*
+kotlin.collections.List
+kotlin.collections.Map
+kotlin.collections.Set

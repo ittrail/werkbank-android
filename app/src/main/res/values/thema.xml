@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="Werkbank" parent="android:Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/grund</item>
+    <item name="android:colorAccent">@color/lack</item>
+    <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+  </style>
+  <style name="Werkbank.Start" parent="Theme.SplashScreen">
+    <item name="windowSplashScreenBackground">@color/grund</item>
+    <item name="windowSplashScreenAnimatedIcon">@drawable/start</item>
+    <item name="postSplashScreenTheme">@style/Werkbank</item>
+  </style>
+</resources>

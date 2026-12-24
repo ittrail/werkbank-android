@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Nur für das, was das System zeichnet, bevor oder außerhalb dessen die App läuft. Alles andere steht in design/. -->
+  <color name="lack">#3E5246</color>
+  <color name="grund">#3E5246</color>
+</resources>

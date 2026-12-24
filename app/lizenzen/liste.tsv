@@ -1,0 +1,14 @@
+AndroidX (Compose, Core, Activity, Lifecycle, CameraX, Media3, WebKit)	Apache-2.0	Apache-2.0.txt
+Kotlin, kotlinx.coroutines	Apache-2.0	Apache-2.0.txt
+JNA	Apache-2.0	Apache-2.0.txt
+libffi (JNA)	MIT	libffi.txt
+libyuv (CameraX)	BSD-3-Clause	libyuv.txt
+ZXing-C++	Apache-2.0	Apache-2.0.txt
+D-DIN	OFL-1.1	D-DIN-OFL.txt
+Cascadia Mono	OFL-1.1	CascadiaMono-OFL.txt
+Noto Sans Symbols	OFL-1.1	NotoSansSymbols-OFL.txt
+xterm.js	MIT	xterm.js-MIT.txt
+Guava	Apache-2.0	Apache-2.0.txt
+Dagger, javax.inject	Apache-2.0	Apache-2.0.txt
+Chromium (AndroidX WebKit)	BSD-3-Clause	chromium.txt
+libzueci (ZXing-C++)	BSD-3-Clause AND MIT	libzueci.txt
