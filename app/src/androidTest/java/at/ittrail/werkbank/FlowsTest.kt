@@ -20,7 +20,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -29,6 +32,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasAnySibling
@@ -40,6 +44,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -52,6 +57,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -59,19 +65,25 @@ import androidx.core.view.children
 import androidx.test.espresso.Espresso
 import androidx.test.uiautomator.UiDevice
 import at.ittrail.werkbank.kern.AttentionReason
+import at.ittrail.werkbank.kern.Author
 import at.ittrail.werkbank.kern.LiveStatus
 import at.ittrail.werkbank.kern.PeerStatus
+import at.ittrail.werkbank.kern.Repeat
 import at.ittrail.werkbank.kern.Session
 import at.ittrail.werkbank.kern.TermKind
 import at.ittrail.werkbank.state.Place
 import at.ittrail.werkbank.state.Section
 import at.ittrail.werkbank.state.Sheet
+import at.ittrail.werkbank.state.Spot
 import at.ittrail.werkbank.state.phrase
 import at.ittrail.werkbank.state.put
+import at.ittrail.werkbank.text.dateTime
+import at.ittrail.werkbank.text.dayName
 import at.ittrail.werkbank.text.t
 import at.ittrail.werkbank.ui.WerkbankTheme
 import at.ittrail.werkbank.ui.parts.Text
 import at.ittrail.werkbank.ui.parts.topList
+import at.ittrail.werkbank.ui.screens.tooOldForPlans
 import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -329,6 +341,67 @@ class FlowsTest {
     s.main { it.tab(Place.Search) }; waitFor(hasSetTextAction()); ui.onNode(hasSetTextAction()).performTextInput(x.title.take(12)); tap(x.title, true); ui.waitForIdle(); s.main { assertTrue(it.top is Place.OfSession) }
   }
 
+  /** Die Liste, in der das steht: Am Tablet rollen die Seitenleiste und die andere Hälfte auch */
+  private fun listWith(what: SemanticsMatcher): SemanticsMatcher { val list = hasScrollToIndexAction().and(hasAnyDescendant(what)); waitFor(list); val which = ui.onAllNodes(list).fetchSemanticsNodes().minBy { it.size.width * it.size.height }.id; return SemanticsMatcher("die Liste mit ${what.description}") { it.id == which } }
+  private fun Stage.look(word: String) { main { it.tab(Place.Search) }; waitFor(hasSetTextAction()); ui.onNode(hasSetTextAction()).performTextReplacement(word) }
+  @Test fun antwort_finden_an_der_stelle_lesen_und_ans_ende_gehen() = on("viele") { s ->
+    val word = "Blitzableiter"; val hit = runBlocking { s.client.searchAnswers(word) }.single(); s.look(word); val list = listWith(said(s.words("palette.answers"), false)); val row = said(word).and(said(checkNotNull(s.client.session(hit.sessionId)).title)).and(hasClickAction())
+    ui.onNode(list).performScrollToNode(row); ui.onNode(row).performClick(); val note = said(s.words("session.spot"), false); waitFor(note); s.main { assertEquals(Place.OfSession(hit.sessionId), it.top) }
+    // Das Gesuchte ist im Bild, und geschrieben wird hier nicht: Man sähe es nicht
+    val found = hasText(word, true); waitFor(found); later("Die Stelle ist nicht im Bild") { runCatching { ui.onNode(found).assertIsDisplayed() }.isSuccess }; ui.onAllNodes(said(s.words("session.send"))).assertCountEquals(0)
+    val h = s.store.histories[hit.sessionId, hit.before.toLong()]; assertEquals("Der Verlauf endet nicht mit der Stelle", hit.at, h.turns.last { it.by == Author.CLAUDE }.at)
+    // Nach oben geht es von hier aus weiter
+    val pages = h.turns.size; val here = listWith(found); later("Älteres kommt nicht dazu") { ui.onNode(here).performTouchInput { swipeDown() }; h.turns.size > pages }
+    tap(s.words("session.spotEnd")); waitGone(note); waitGone(found); val end = s.store.histories[hit.sessionId]; later("Das Ende fehlt") { end.loaded }; assertTrue(end.turns.last().at > hit.at); s.main { assertTrue(it.spots.isEmpty()) }
+  }
+  @Test fun aeltere_antworten_gehen_mit_dem_naechsten_zeichen() = on { s ->
+    val head = said(s.words("palette.answers"), false); s.look("Meldung"); waitFor(head); ui.onNode(hasSetTextAction()).performTextReplacement("Meldungq"); waitGone(head); waitFor(said(s.words("android.nothingFound")))
+    // Viele Treffer drängen die Antworten nicht aus dem Bild
+    ui.onNode(hasSetTextAction()).performTextReplacement("er"); val list = listWith(said(s.words("palette.places"), false)); val rest = said(s.words("palette.showAll", "n" to "").substringBefore("  ").trim().substringBefore(' ')).and(hasClickAction()).and(hasAnyAncestor(list)); later("Die Antworten fehlen") { runCatching { ui.onNode(list).performScrollToNode(head) }.isSuccess }; ui.onNode(list).performScrollToNode(rest); ui.onNode(rest).performClick(); waitGone(rest)
+  }
+  @Test fun stelle_die_es_nicht_mehr_gibt_wird_gesagt() = on { s ->
+    val h = runBlocking { s.client.searchAnswers("Meldung") }.first(); s.main { it.open(Place.OfSession(h.sessionId), spot = Spot(h.before.toLong(), 1, "Meldung")) }; waitFor(said(s.words("session.spotGone"))); tap(s.words("session.spotEnd")); waitGone(said(s.words("session.spotGone")))
+  }
+
+  @Test fun am_limit_steht_wie_lange_und_ob_es_danach_weitergeht() = on("limit") { s ->
+    val x = s.client.sessions().first { it.limit != null && it.limit?.again == null }; s.main { it.open(Place.OfProject(x.projectId)) }; waitFor(said(x.title).and(said(s.words("common.statusLimit", "when" to "").trim())))
+    s.main { it.open(Place.OfSession(x.id)) }; waitFor(said(s.words("plan.limitFive"))); tap(s.words("plan.goOnOffer")); later("Sie macht nicht von selbst weiter") { s.client.session(x.id)?.limit?.again != null }
+    val on = s.words("plan.goesOn", "when" to "").substringBefore("  "); waitFor(said(on)); tap(on, true); later("Das lässt sich nicht zurücknehmen") { s.client.session(x.id)?.limit?.again == null }; waitFor(said(s.words("plan.goOnOffer")))
+  }
+
+  private val switch = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
+  @Test fun zeitplan_anlegen_abschalten_aendern_loeschen_und_zurueckholen() = on { s ->
+    val p = s.client.projects().first { s.client.rights(it.id).plan && s.client.plans(it.id).isEmpty() }; val sheet = hasAnyAncestor(isDialog()); fun mine() = s.client.plans(p.id).singleOrNull()
+    s.main { it.open(Place.OfProject(p.id, Section.Plans)) }; waitFor(said(s.words("plan.emptyText"))); tap(s.words("plan.add"))
+    // Ohne Auftrag geht es nicht, und das steht im Blatt
+    tap(s.words("common.save")); waitFor(said(s.words("plan.noPrompt")).and(sheet)); ui.onNode(hasSetTextAction().and(said(s.words("plan.prompt"), false)).and(sheet)).performTextInput("Lies die Fehlerberichte der Nacht"); waitGone(said(s.words("plan.noPrompt")))
+    // Am quer stehenden Tablet schiebt die aufgehende Tastatur das Blatt noch hoch: Ein Tipp dorthin, wo die Zeile gerade war, träfe daneben und schlösse es
+    fun press(m: SemanticsMatcher) { val it = m.and(sheet); waitFor(it); var was: Rect? = null; var since = 0L; ui.waitUntil("${m.description} steht nicht still", 10_000) { val at = ui.onNode(it).performScrollTo().fetchSemanticsNode().boundsInWindow; if (at != was) { was = at; since = System.nanoTime() }; System.nanoTime() - since > 500_000_000 }; ui.onNode(it).performClick() }
+    press(said(s.words("plan.weekly"), false)); press(said(s.store.res.dayName(3), false)); press(said(s.words("plan.time") + ": "))
+    val nine = SemanticsMatcher("neun Uhr") { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.takeWhile(Char::isDigit) == "9" } }; waitFor(nine); ui.onAllNodes(nine)[0].performClick(); ui.waitForIdle(); ui.onNode(said(s.words("usage.ok"), false).and(hasClickAction())).performClick(); waitGone(nine)
+    tap(s.words("common.save")); later("Der Zeitplan ist nicht da") { mine() != null }; checkNotNull(mine()).let { assertEquals(Repeat.WEEKLY, it.repeat); assertEquals(listOf(1, 3), it.days); assertEquals("09:00", it.time); assertTrue(it.on); assertNotNull(it.next) }
+    val row = said("Lies die Fehlerberichte").and(hasClickAction()); waitGone(sheet); waitFor(row.and(said(s.store.res.dayName(3)))); val turn = row.and(switch); ui.onNode(turn).performClick(); later("Er läuft weiter") { mine()?.on == false }; waitFor(row.and(said(s.words("plan.off"))))
+    ui.onNode(row.and(!switch)).performClick(); tap(s.words("plan.edit")); val name = hasSetTextAction().and(said(s.words("plan.title"), false)).and(sheet); waitFor(name); ui.onNode(name).performTextReplacement("Nachtschicht"); tap(s.words("common.save")); later("Der Name bleibt") { mine()?.title == "Nachtschicht" }; assertEquals(false, mine()?.on); waitGone(sheet)
+    tap(s.words("plan.remove")); later("Er ist noch da") { mine() == null }; tap(s.words("common.undo")); later("Er kommt nicht zurück") { mine()?.title == "Nachtschicht" }; waitFor(said("Nachtschicht").and(switch))
+  }
+  /** Ein echter Tipp des Systems neben das Blatt: Das Formular bleibt, mit dem, was darin steht */
+  @Test fun tipp_neben_ein_formular_nimmt_getipptes_nicht_mit() = on { s ->
+    val p = s.client.projects().first { s.client.rights(it.id).plan }; val sheet = hasAnyAncestor(isDialog()); val field = hasSetTextAction().and(said(s.words("plan.prompt"), false)).and(sheet)
+    s.main { it.open(Place.OfProject(p.id, Section.Plans)) }; tap(s.words("plan.add")); waitFor(field); ui.onNode(field).performTextInput("Bleib da"); ui.waitForIdle()
+    val at = ui.onNode(said(s.words("plan.newTitle", "project" to p.name), false).and(sheet)).fetchSemanticsNode().boundsInWindow; val auto = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+    for ((x, y) in listOf(12 to 600, (at.left / 2).toInt() to (at.top - 120).toInt().coerceAtLeast(70))) { android.os.ParcelFileDescriptor.AutoCloseInputStream(auto.executeShellCommand("input tap $x $y")).use { check(it.readBytes().isEmpty()) }; Thread.sleep(700) }
+    waitFor(field.and(hasText("Bleib da", true)))
+  }
+  @Test fun ein_lauf_fuehrt_zu_seiner_sitzung() = on { s ->
+    val x = s.client.projects().filter { s.client.rights(it.id).plan }.flatMap { s.client.plans(it.id) }.first { it.runs.firstOrNull()?.sessionId?.let(s.client::session) != null }
+    s.main { it.open(Place.OfProject(x.projectId, Section.Plans)) }; val row = said(x.title).and(hasClickAction()).and(!switch); waitFor(row); ui.onNode(row.and(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand))).performClick(); waitFor(row.and(SemanticsMatcher.keyIsDefined(SemanticsActions.Collapse))); tap(s.words("plan.openSession"), true); ui.waitForIdle(); s.main { assertEquals(Place.OfSession(checkNotNull(x.runs[0].sessionId)), it.top) }
+  }
+  /** Eine ältere Werkbank kennt sie nicht, und wer nur zusehen darf, legt keine an */
+  @Test fun ohne_das_recht_steht_kein_knopf_fuer_zeitplaene() = on("alt") { s ->
+    val add = said(s.words("plan.add")).and(hasClickAction()); val old = s.client.projects().first { s.client.rights(it.id).tooOldForPlans }; s.main { it.open(Place.OfProject(old.id, Section.Plans)) }; waitFor(said(s.words("plan.needsUpdate", "name" to s.client.rights(old.id).pc))); ui.onAllNodes(add).assertCountEquals(0)
+    s.scene("ansehen"); val p = s.client.projects().first(); s.main { it.open(Place.OfProject(p.id, Section.Plans)) }; ui.waitForIdle(); waitGone(said(s.words("plan.needsUpdateText"))); ui.onAllNodes(add).assertCountEquals(0); ui.onAllNodes(switch.and(!said(s.words("sidebar.onlyRunning")))).assertCountEquals(0) // Der Schalter der Leiste zählt am Tablet nicht
+  }
+
   @Test fun trennen_fragt_nach_und_raeumt_auf() = on { s ->
     val p = s.client.peers().first { it.status == PeerStatus.CONNECTED }
     s.main { it.open(Place.Connections); it.sheet = Sheet.CutPeer(p.id) }; tap(s.words("remote.cutGo")); until("Er ist noch da") { s.client.peers().none { it.id == p.id } }; assertTrue(s.client.projects().none { it.peer == p.id })
@@ -366,6 +439,22 @@ class FlowsTest {
     tap(s.words("app.toTerminal")); s.answer(x, "3"); until("Die Antwort kommt nicht an") { s.client.session(x.id)?.attention == null }
     // Vom Schreiben ist die Tastatur noch offen, und so lange gibt es am niedrigen Schirm keine Reiter
     s.window { WindowCompat.getInsetsController(it.window, it.window.decorView).hide(WindowInsetsCompat.Type.ime()) }; tap(s.words("session.history")); waitFor(hasContentDescription(s.words("session.send")).and(isEnabled())); tap(s.words("session.send")); until("Er geht nicht hinaus") { s.store.drafts[x.id].isEmpty() && s.store.lost.isEmpty() }
+  }
+  /** Über jeder Nachricht von Claude steht, wann sie kam, und dahinter, wie viele Arbeitsschritte davor lagen */
+  @Test fun nachrichten_von_claude_sagen_wann() = on { s ->
+    val x = s.client.sessions().first { it.ptyId != null && it.live?.status == LiveStatus.IDLE && it.attention == null && s.client.rights(it.id).work }
+    s.main { it.open(Place.OfSession(x.id)) }; val last = runBlocking { s.client.history(x.id, null).turns.last { it.by == Author.CLAUDE } }
+    waitFor(said("${s.store.res.dateTime(last.at)}, ${s.words("session.steps", "n" to last.tools.toInt())}", false))
+  }
+  /** Zwei Knöpfe führen von einer deiner Nachrichten zur nächsten: Jede steht dann oben, und hinter der letzten kommt das Ende */
+  @Test fun von_nachricht_zu_nachricht_springen() = on("viele") { s ->
+    val x = s.client.sessions().first { it.id.endsWith("demo-1") }; s.main { it.open(Place.OfSession(x.id)) }; if (x.ptyId != null) tap(s.words("session.history")); val h = s.store.histories[x.id]; later("Der Verlauf fehlt") { h.lines.isNotEmpty() }
+    val up = hasContentDescription(s.words("session.promptBack")); val down = hasContentDescription(s.words("session.promptOn")); waitFor(up.and(isEnabled())); assertTrue(ui.onAllNodes(down.and(isEnabled())).fetchSemanticsNodes().isEmpty())
+    val top = with(ui.density) { ui.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().maxWith(compareBy({ it.boundsInRoot.right }, { it.size.width * it.size.height })).boundsInRoot.top + 16.dp.toPx() }; val slack = with(ui.density) { 60.dp.toPx() }
+    fun shown(): String? { ui.waitForIdle(); return h.turns.filter { it.by == Author.YOU }.map { it.text }.firstOrNull { text -> ui.onAllNodes(hasText(text)).fetchSemanticsNodes().any { it.boundsInRoot.top in top - 4..top + slack } } }
+    val seen = ArrayList<String>(); repeat(4) { ui.onNode(up).performClick(); try { later("") { shown().let { t -> t != null && t !in seen } } } catch (_: ComposeTimeoutException) { error("Sprung ${it + 1} zurück führt zu keiner Nachricht von dir: oben ist $top, da sind ${h.turns.filter { x -> x.by == Author.YOU }.flatMap { x -> ui.onAllNodes(hasText(x.text)).fetchSemanticsNodes().map { n -> "${x.text.takeLast(12)} bei ${n.boundsInRoot.top}" } }}, bisher $seen") }; seen += shown()!! }
+    ui.onNode(down).performClick(); later("Der Sprung vor führt nicht zur nächsten") { shown() == seen[2] }
+    var n = 0; while (ui.onAllNodes(down.and(isEnabled())).fetchSemanticsNodes().isNotEmpty() && n++ < 12) { ui.onNode(down).performClick(); ui.waitForIdle(); Thread.sleep(400) }; assertTrue("Das Ende kommt nicht", n in 1..8)
   }
   /** Wer etwas abschickt, will es sehen, auch wenn er weit oben gelesen hat */
   @Test fun abgeschicktes_ist_zu_sehen_auch_wenn_man_oben_liest() = on { s ->
@@ -423,6 +512,18 @@ class FlowsTest {
     for ((name, licence, file) in all) { page.performScrollToNode(said("$name, $licence", false)); assertTrue("$name ohne Wortlaut", files.open("lizenzen/$file").use { it.readBytes().size } > 400) }
     page.performScrollToNode(said("xterm.js, MIT", false)); tap("xterm.js, MIT"); waitFor(said("Permission is hereby granted, free of charge"))
   }
+
+  /** Oben auf der Tafel steht das Konto, das seinem Limit am nächsten ist. Von dort geht es zu den Zahlen, und jede Aufteilung führt weiter. */
+  @Test fun limit_auf_der_tafel_fuehrt_zum_verbrauch() = on { s ->
+    val top = s.client.accounts().first(); assertTrue("Das knappste Konto steht nicht vorn", top.limits.any { it.used >= 80 }); tap("${top.name}, ", true)
+    // Am Tablet rollt auch die Seitenleiste
+    val list = hasScrollToIndexAction().and(hasAnyDescendant(said(s.words("usage.limits"), false))); waitFor(list); val which = ui.onNode(list).fetchSemanticsNode().id; val here = SemanticsMatcher("die Seite Verbrauch") { it.id == which }; val page = ui.onNode(here)
+    fun pick(key: String) { val m = said(s.words(key), false).and(hasClickAction()).and(hasAnyAncestor(here)); page.performScrollToNode(hasAnyDescendant(m).or(m)); ui.onNode(m).performScrollTo().performClick().assertIsSelected() }
+    pick("usage.tage30"); waitFor(said(s.words("usage.stepTag"), false).and(isSelected())); later("Die Balken fehlen") { runCatching { page.performScrollToNode(said(s.words("usage.chart"))) }.isSuccess }
+    pick("usage.models"); page.performScrollToNode(said("Opus 5.6")); pick("usage.bars"); page.performScrollToNode(said(s.words("usage.noConvert")))
+    pick("usage.projects"); val p = s.client.projects().first(); val row = said(p.name).and(hasClickAction()).and(hasAnyAncestor(here)); page.performScrollToNode(row); ui.onNode(row).performClick(); ui.waitForIdle(); s.main { assertEquals(Place.OfProject(p.id), it.top) }
+  }
+  @Test fun verbrauch_ohne_pc_sagt_was_fehlt() = on("leer") { s -> s.main { it.open(Place.Usage) }; waitFor(said(s.words("usage.noPc"))) }
 
   @Test fun pc_verbinden_steht_auf_der_tafel_beim_namen() = on { s -> ui.onNodeWithText(s.words("app.connect")).assertIsDisplayed(); assertNotNull(s.client) }
 }

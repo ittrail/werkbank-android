@@ -59,9 +59,9 @@ import at.ittrail.werkbank.state.park
 import at.ittrail.werkbank.state.rights
 import at.ittrail.werkbank.text.LocalNow
 import at.ittrail.werkbank.text.age
-import at.ittrail.werkbank.text.needKey
+import at.ittrail.werkbank.text.need
 import at.ittrail.werkbank.text.spokenAge
-import at.ittrail.werkbank.text.stateKey
+import at.ittrail.werkbank.text.state
 import at.ittrail.werkbank.text.t
 import at.ittrail.werkbank.ui.parts.Act
 import at.ittrail.werkbank.ui.parts.ClaudeMark
@@ -125,8 +125,8 @@ fun SessionRow(s: Session, p: Project?, modifier: Modifier = Modifier, token: Bo
       if (acts.isEmpty()) null else Act(res.t("android.more"), "dots") { menu = true },
     )
   }
-  val line = if (s.state == SessionState.PARKED || s.state == SessionState.BUSY || s.state == SessionState.READY) s.lastPrompt.ifBlank { t(stateKey(s)) } else t(stateKey(s))
-  val spoken = listOf(s.title, p?.name.orEmpty(), t(stateKey(s, p)), res.spokenAge(s.lastActivity, now)).filter { it.isNotEmpty() }.joinToString()
+  val line = if (s.state == SessionState.PARKED || s.state == SessionState.BUSY || s.state == SessionState.READY) s.lastPrompt.ifBlank { res.state(s, now) } else res.state(s, now)
+  val spoken = listOf(s.title, p?.name.orEmpty(), res.state(s, now, p), res.spokenAge(s.lastActivity, now)).filter { it.isNotEmpty() }.joinToString()
   Swipe(quick, modifier) {
     Entry(spoken, go, acts = acts, chosen = chosen, cargo = if (open == null) Cargo(s.title, Place.OfSession(s.id)) else null) {
       Row(Modifier.fillMaxWidth().then(if (chosen == true) Modifier.background(c.greenLight) else Modifier).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
@@ -163,12 +163,12 @@ fun NeedHead(n: Int, style: TextStyle = Type.head) {
 fun NeedRow(s: Session, p: Project?, modifier: Modifier = Modifier, tight: Boolean = false) {
   val store = LocalStore.current; val nav = LocalNav.current; val res = LocalResources.current; val now = LocalNow.current; val wide = LocalWide.current; val c = LocalColors.current; val r = rights(s.id)
   val acts = remember(s, r, wide, res) { sessionActs(store, nav, res, s, r, wide) }; val at = s.attention?.at ?: s.lastActivity
-  Entry(listOf(s.title, p?.name.orEmpty(), t(stateKey(s, p)), res.spokenAge(at, now)).filter { it.isNotEmpty() }.joinToString(), { nav.open(Place.OfSession(s.id)) }, modifier.clip(RoundedCornerShape(6.dp)), acts, cargo = Cargo(s.title, Place.OfSession(s.id))) {
+  Entry(listOf(s.title, p?.name.orEmpty(), res.state(s, now, p), res.spokenAge(at, now)).filter { it.isNotEmpty() }.joinToString(), { nav.open(Place.OfSession(s.id)) }, modifier.clip(RoundedCornerShape(6.dp)), acts, cargo = Cargo(s.title, Place.OfSession(s.id))) {
     Row(Modifier.fillMaxWidth().heightIn(min = if (tight) 48.dp else 56.dp).padding(horizontal = 9.dp, vertical = 6.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
       Token(p, if (tight) 26.dp else 34.dp)
       androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides c.onSign) {
         val big = bigText
-        Column(Modifier.weight(1f)) { Ellipsis(s.title, style = Type.strong, color = c.onSign, lines = titleLines); Text(t(needKey(s)), color = c.onSign2, style = Type.second); if (big) Text(res.age(at, now), color = c.onSign2, style = Type.small) }
+        Column(Modifier.weight(1f)) { Ellipsis(s.title, style = Type.strong, color = c.onSign, lines = titleLines); Text(res.need(s, now), color = c.onSign2, style = Type.second); if (big) Text(res.age(at, now), color = c.onSign2, style = Type.small) }
         if (!big) Text(res.age(at, now), color = c.onSign2, style = Type.small)
       }
     }

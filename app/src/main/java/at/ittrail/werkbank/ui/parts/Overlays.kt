@@ -95,7 +95,7 @@ fun Menu(open: Boolean, close: () -> Unit, items: List<Act?>, at: DpOffset = DpO
 
 /**
  * Eine Frage oder ein Formular. Am Handy kommt es von unten, auf breiten Fenstern steht es in der Mitte. Der Fuß mit den Knöpfen bleibt über der
- * Tastatur stehen, der Inhalt rollt.
+ * Tastatur stehen, der Inhalt rollt. Ein Tipp daneben schließt nur, was man bloß ansieht: Ein Formular nähme er samt dem Getippten mit.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,12 +115,12 @@ fun SheetFrame(title: String, close: () -> Unit, foot: (@Composable RowScope.() 
   }
   if (LocalWide.current) Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     // Das Fenster füllt den Schirm. Wäre es nur so groß wie das Formular, rückte es nach dem Erscheinen um die Ränder des Systems, und wer schon hintippt, trifft daneben.
-    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { shut() } }.windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp), Alignment.Center) { Column(Modifier.pointerInput(Unit) { detectTapGestures { } }.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.table).border(1.dp, c.line, RoundedCornerShape(10.dp)).semantics { paneTitle = title }.padding(top = 8.dp), content = inner) }
+    Box(Modifier.fillMaxSize().pointerInput(foot == null) { detectTapGestures { if (foot == null) shut() } }.windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp), Alignment.Center) { Column(Modifier.pointerInput(Unit) { detectTapGestures { } }.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.table).border(1.dp, c.line, RoundedCornerShape(10.dp)).semantics { paneTitle = title }.padding(top = 8.dp), content = inner) }
   } else {
     // Ein hohes Blatt endet unter der Statusleiste, sonst läge die Uhr auf dem Titel
     val most = with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height - WindowInsets.statusBars.getTop(this)).toDp() } - 22.dp
     ModalBottomSheet(close, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)), shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp), containerColor = c.table, contentColor = c.ink, scrimColor = androidx.compose.ui.graphics.Color(0xB30F1612),
-    dragHandle = null, contentWindowInsets = { WindowInsets(0) }, properties = ModalBottomSheetProperties(isAppearanceLightStatusBars = false, isAppearanceLightNavigationBars = !c.dark)) {
+    dragHandle = null, contentWindowInsets = { WindowInsets(0) }, properties = ModalBottomSheetProperties(shouldDismissOnClickOutside = foot == null, isAppearanceLightStatusBars = false, isAppearanceLightNavigationBars = !c.dark)) {
     Column(Modifier.heightIn(max = most).imePadding().then(if (foot == null) Modifier.navigationBarsPadding() else Modifier.background(c.table2).navigationBarsPadding().background(c.table)).semantics { paneTitle = title }) {
       // Selbst gezeichnet: Der Griff aus Material ist für TalkBack eine zu kleine Taste ohne Namen. Ziehen lässt sich das ganze Blatt, schließen kann man es oben.
       Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp, bottom = 4.dp).size(36.dp, 4.dp).background(c.line2, RoundedCornerShape(2.dp))); inner()

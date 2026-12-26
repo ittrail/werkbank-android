@@ -317,6 +317,8 @@ const parts = {
     // Die stille Dauermeldung sagt, wer verbunden ist, auch wenn der Dienst ganz ohne Oberfläche läuft
     const says = () => sh('dumpsys notification --noredact').split('NotificationRecord(').filter((x) => x.includes(`pkg=${app}`) && x.includes('channel=verbindung')).map((x) => x.match(/android\.title=String \(([^)]*)\)/)?.[1])[0] ?? 'nichts';
     const link = async (what, ...names) => { const good = (x) => names.length ? [names, [...names].reverse()].some((n) => x === t('android.linkOn', { names: n.join(', ') })) : x === t('android.linkNone'); ok(`Dauermeldung ${what}`, !!(await until(() => good(says()), 40)), says()); };
+    // Aus dem Abschnitt „kamera“ ist noch ein dritter PC gekoppelt. Hier zählen nur die zwei, die gehen und kommen
+    await js('w.c.hub.close()');
     await link('nach dem Ende des Prozesses', 'Probe-PC', 'Büro'); await js('w.b.hub.close()'); await link('wenn ein PC geht', 'Probe-PC'); await js('w.a.hub.close()'); await link('wenn auch der zweite geht'); await js('w.b.restart()'); await link('wenn einer wiederkommt', 'Büro'); await js('w.a.restart()'); await link('wenn beide wieder da sind', 'Probe-PC', 'Büro');
     const over = () => adb('install', '-r', '-t', path.join(root, `app/build/outputs/apk/${kind}/app-${kind}.apk`));
     over(); await link('nach einem Update im Hintergrund', 'Probe-PC', 'Büro'); start(); await sleep(2500); over(); await link('nach einem Update bei offener App', 'Probe-PC', 'Büro'); ok('und der Dienst läuft danach weiter', !!(await until(fg, 10)));

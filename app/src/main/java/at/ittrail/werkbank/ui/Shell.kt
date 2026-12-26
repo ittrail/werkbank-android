@@ -128,6 +128,7 @@ import at.ittrail.werkbank.ui.screens.SessionScreen
 import at.ittrail.werkbank.ui.screens.SettingsScreen
 import at.ittrail.werkbank.ui.screens.ShellScreen
 import at.ittrail.werkbank.ui.screens.Sidebar
+import at.ittrail.werkbank.ui.screens.UsageScreen
 import at.ittrail.werkbank.ui.screens.WebScreen
 import at.ittrail.werkbank.ui.screens.WelcomeScreen
 import at.ittrail.werkbank.ui.screens.rememberSaver
@@ -312,7 +313,7 @@ private fun Stack(nav: Nav, pane: Pane, index: Int, kept: SaveableStateHolder, c
 
 @Composable
 private fun View(e: Entry) = when (val p = e.place) {
-  Place.Board -> BoardScreen(); Place.Projects -> ProjectsScreen(); Place.Search -> SearchScreen(); Place.Connections -> ConnectionsScreen(); Place.Settings -> SettingsScreen(); Place.Licences -> LicencesScreen()
+  Place.Board -> BoardScreen(); Place.Projects -> ProjectsScreen(); Place.Search -> SearchScreen(); Place.Connections -> ConnectionsScreen(); Place.Settings -> SettingsScreen(); Place.Usage -> UsageScreen(); Place.Licences -> LicencesScreen()
   is Place.OfSession -> SessionScreen(p.id); is Place.OfProject -> ProjectScreen(p); is Place.OfAsset -> AssetScreen(p.id); is Place.OfMeeting -> MeetingScreen(p.id); is Place.Web -> WebScreen(p); is Place.Shell -> ShellScreen(p); Place.Join -> JoinScreen()
 }
 

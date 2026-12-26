@@ -121,6 +121,7 @@ fun SettingsScreen() {
         SwitchRow(t("app.saveData"), prefs.saveData, { prefs.saveData = it }, hint = t("android.saveDataHint"))
         var cleared by remember { mutableIntStateOf(0) }; val size by produceState<Long?>(null, cleared) { value = withContext(Dispatchers.IO) { client.cacheSize().toLong() } }
         Line(t("app.cache"), size?.let { t("app.cacheSize", "size" to res.bytes(it)) }) { Button(t("app.cacheClear"), { store.act({ cleared++ }) { withContext(Dispatchers.IO) { clearCache() } } }, enabled = (size ?: 0) > 0) }
+        Opens(t("usage.title"), t("usage.settingsHint")) { nav.open(Place.Usage) }
         if (!prefs.demo) Opens(t("app.demoOpen"), t("app.demoOpenHint")) { nav.reset(); store.demo(true) }
         val hidden = live(Part.SESSIONS) { projects().count { it.hidden } }; if (hidden > 0) Line(t("dialogs.hiddenProjects"), null) { Button(t("sidebar.showAll", "n" to hidden), { nav.sheet = Sheet.Hidden }) }
       }

@@ -116,10 +116,10 @@ fun ProjectScreen(place: Place.OfProject) {
 
 @Composable
 private fun Overview(p: Project, r: Rights, columns: Int) {
-  val store = LocalStore.current; val finds = store.tick(Part.FINDS); val apps = store.tick(Part.APPS)
-  val counts = live(Part.SESSIONS, finds, apps, p.id) { counts(p.id) }; val board = live(Part.SESSIONS, p.id) { board(p.id, 6u) }; val assets = live(Part.FINDS, p.id) { assets(p.id).sortedByDescending { it.at } }; val running = live(Part.APPS, p.id) { apps(p.id) }; val scripts = live(Part.APPS, p.id) { scripts(p.id) }
+  val store = LocalStore.current; val finds = store.tick(Part.FINDS); val apps = store.tick(Part.APPS); val timed = store.tick(Part.PLANS)
+  val counts = live(Part.SESSIONS, finds, apps, timed, p.id) { counts(p.id) }; val board = live(Part.SESSIONS, p.id) { board(p.id, 6u) }; val assets = live(Part.FINDS, p.id) { assets(p.id).sortedByDescending { it.at } }; val running = live(Part.APPS, p.id) { apps(p.id) }; val scripts = live(Part.APPS, p.id) { scripts(p.id) }
   val sites = live(Part.FINDS, p.id) { sites(p.id) }; val links = live(Part.FINDS, p.id) { links(p.id).sortedWith(compareByDescending<WebLink> { it.pinned }.thenByDescending { it.at }) }; val contacts = live(Part.FINDS, p.id) { contacts(p.id) }; val meetings = live(Part.FINDS, p.id) { meetings(p.id).sortedByDescending { it.at } }
-  val shells = shells(p.id)
+  val plans = live(Part.PLANS, p.id) { plans(p.id) }; val shells = shells(p.id)
   val filled = Section.entries.filter { counts.of(it) > 0 || (it == Section.Apps && scripts.isNotEmpty()) || it == Section.Agents }; val bare = Section.entries - filled.toSet()
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
     for (s in filled) {
@@ -133,6 +133,7 @@ private fun Overview(p: Project, r: Rights, columns: Int) {
         Section.Links -> { head(minOf(4, links.size)); items(links.take(4), { it.id }) { LinkRow(it, r) } }
         Section.Contacts -> { head(contacts.size); items(contacts, { it.id }) { ContactRow(it, r) } }
         Section.Meetings -> { head(minOf(4, meetings.size)); items(meetings.take(4), { it.id }) { MeetingRow(it, r) } }
+        Section.Plans -> { head(minOf(4, plans.size)); items(plans.take(4), { it.id }) { PlanRow(it, r) } }
       }
     }
     if (bare.isNotEmpty()) item("bare") { Column(Modifier.padding(top = 26.dp)) { Divider(Modifier.padding(horizontal = 16.dp)); for (s in bare) Bare(s, p, r) } }
@@ -140,11 +141,13 @@ private fun Overview(p: Project, r: Rights, columns: Int) {
 }
 
 private val EMPTY = mapOf(Section.Agents to "agents", Section.Assets to "assets", Section.Apps to "apps", Section.Sites to "sites", Section.Links to "links", Section.Contacts to "contacts", Section.Meetings to "meetings")
+@Composable
+private fun emptyWords(s: Section, r: Rights): String = if (s != Section.Plans) t("project.${EMPTY[s]}Empty") else if (r.tooOldForPlans) t("plan.needsUpdate", "name" to r.pc) else t("plan.empty")
 /** Leerer Bereich: eine leise Zeile, die beim Antippen sagt, wie etwas hineinkommt */
 @Composable
 private fun Bare(s: Section, p: Project, r: Rights) {
-  val nav = LocalNav.current; val c = LocalColors.current
-  Entry(t("project.${EMPTY[s]}Empty"), { nav.open(Place.OfProject(p.id, s)) }) { Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Icon(s.icon, size = 17.dp, tint = c.ink2); Text(t("project.${EMPTY[s]}Empty"), Modifier.weight(1f), c.ink2, style = Type.second); if (r.work && adds(s)) Icon("plus", size = 15.dp, tint = c.ink2) } }
+  val nav = LocalNav.current; val c = LocalColors.current; val words = emptyWords(s, r)
+  Entry(words, { nav.open(Place.OfProject(p.id, s)) }) { Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Icon(s.icon, size = 17.dp, tint = c.ink2); Text(words, Modifier.weight(1f), c.ink2, style = Type.second); if (if (s == Section.Plans) r.plan else r.work && adds(s)) Icon("plus", size = 15.dp, tint = c.ink2) } }
 }
 private fun adds(s: Section) = s == Section.Links || s == Section.Contacts || s == Section.Sites || s == Section.Assets
 
@@ -152,7 +155,7 @@ private fun adds(s: Section) = s == Section.Links || s == Section.Contacts || s 
 private fun AreaHead(s: Section, p: Project, r: Rights, all: Int, shown: Int) {
   val nav = LocalNav.current; val big = bigText; val more = @Composable { if (all > shown) TextButton(t("sidebar.showAll", "n" to all), { nav.open(Place.OfProject(p.id, s)) }, flush = big) }
   Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 14.dp)) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 38.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Heading(t(s.key), Modifier.weight(1f)); if (!big) more(); if (r.work) AddButton(s, p) }
+    Row(Modifier.fillMaxWidth().heightIn(min = 38.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Heading(t(s.key), Modifier.weight(1f)); if (!big) more(); if (if (s == Section.Plans) r.plan else r.work) AddButton(s, p) }
     if (big) more()
   }
 }
@@ -164,6 +167,7 @@ private fun AddButton(s: Section, p: Project) {
     Section.Sites -> IconButton("plus", t("project.siteAdd"), { nav.sheet = Sheet.EditSite(p.id) })
     Section.Links -> IconButton("plus", t("project.linkAdd"), { nav.sheet = Sheet.EditLink(p.id) })
     Section.Contacts -> IconButton("plus", t("dialogs.contactNew"), { nav.sheet = Sheet.EditContact(p.id) })
+    Section.Plans -> IconButton("plus", t("plan.add"), { nav.sheet = Sheet.EditPlan(p.id) })
     else -> {}
   }
 }
@@ -176,8 +180,8 @@ private fun Whole(p: Project, r: Rights, s: Section, columns: Int) {
   val assets = if (s == Section.Assets) live(Part.FINDS, p.id) { assets(p.id).sortedByDescending { it.at } } else emptyList(); val links = if (s == Section.Links) live(Part.FINDS, p.id) { links(p.id).sortedByDescending { it.at } } else emptyList()
   val picked = remember(assets, q, by) { assets.filter { a -> (by == 0 || a.by == if (by == 1) Author.YOU else Author.CLAUDE) && a.name.contains(q.trim(), true) } }; val hits = remember(links, q) { links.filter { "${it.title} ${it.url}".contains(q.trim(), true) } }
   val shells = if (s == Section.Agents) shells(p.id) else emptyList()
-  val apps = live(Part.APPS, p.id) { apps(p.id) }; val scripts = live(Part.APPS, p.id) { scripts(p.id) }; val sites = live(Part.FINDS, p.id) { sites(p.id) }; val contacts = live(Part.FINDS, p.id) { contacts(p.id) }; val meetings = live(Part.FINDS, p.id) { meetings(p.id).sortedByDescending { it.at } }
-  LazyColumn(Modifier.fillMaxSize(), topList(board, shells, apps, sites, contacts, meetings), contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)) {
+  val apps = live(Part.APPS, p.id) { apps(p.id) }; val scripts = live(Part.APPS, p.id) { scripts(p.id) }; val sites = live(Part.FINDS, p.id) { sites(p.id) }; val contacts = live(Part.FINDS, p.id) { contacts(p.id) }; val meetings = live(Part.FINDS, p.id) { meetings(p.id).sortedByDescending { it.at } }; val plans = live(Part.PLANS, p.id) { plans(p.id) }
+  LazyColumn(Modifier.fillMaxSize(), topList(board, shells, apps, sites, contacts, meetings, plans), contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)) {
     when (s) {
       Section.Agents -> {
         val b = board ?: return@LazyColumn
@@ -205,6 +209,9 @@ private fun Whole(p: Project, r: Rights, s: Section, columns: Int) {
       }
       Section.Contacts -> { if (contacts.isEmpty()) none(s) { if (r.work) Button(t("dialogs.contactNew"), { nav.sheet = Sheet.EditContact(p.id) }, icon = "plus") }; items(contacts, { it.id }) { ContactRow(it, r) } }
       Section.Meetings -> { if (meetings.isEmpty()) none(s) { }; items(meetings, { it.id }) { MeetingRow(it, r) } }
+      Section.Plans -> if (plans.isEmpty()) item("none") { if (r.tooOldForPlans) Empty(t("plan.needsUpdate", "name" to r.pc), t("plan.needsUpdateText")) else Empty(t("plan.empty"), t("plan.emptyText")) { if (r.plan) Button(t("plan.add"), { nav.sheet = Sheet.EditPlan(p.id) }, icon = "plus") } } else {
+        items(plans, { it.id }) { PlanRow(it, r) }; if (r.plan) item("add") { Button(t("plan.add"), { nav.sheet = Sheet.EditPlan(p.id) }, Modifier.padding(16.dp), icon = "plus") }
+      }
     }
   }
 }

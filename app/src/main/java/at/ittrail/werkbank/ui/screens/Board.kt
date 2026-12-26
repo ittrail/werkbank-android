@@ -116,7 +116,7 @@ fun BoardScreen() {
         val needs: LazyListScope.() -> Unit = { if (b.needs.isNotEmpty() && !wide) item("needs", "needs") { Needs(b.needs, byId) } }
         LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 20.dp)) {
           if (first) needs()
-          item("top") { Column { if (flat && pegs.isNotEmpty()) strip(); if (big) OnLacquer { Box(Modifier.fillMaxWidth().lacquer().padding(horizontal = 6.dp)) { Connect() } }; Away() } }
+          item("top") { Column { if (flat && pegs.isNotEmpty()) strip(); if (big) OnLacquer { Box(Modifier.fillMaxWidth().lacquer().padding(horizontal = 6.dp)) { Connect() } }; Away(); if (only == null) LimitLine() } }
           if (only != null) item("filter") { Filter(byId.getValue(only)) { pick = null } }
           if (!first) needs()
           if (b.working.isNotEmpty()) { item("working", "head") { SectionHead(t("home.working")) }; items(b.working, { it.id }, { "row" }) { SessionRow(it, byId[it.projectId], Modifier.animateItem()) } }

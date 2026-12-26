@@ -48,7 +48,7 @@
   "noPreview": "Diese Art von Datei zeigt Werkbank nicht selbst. Eine andere App auf dem Gerät kann es vielleicht.",
   "noWork": "Gerade ist kein PC erreichbar, auf dem du arbeiten darfst.",
   "nothingFound": "Nichts gefunden",
-  "nothingFoundText": "Durchsucht werden Namen, Projekte und alles, was du je geschrieben hast.",
+  "nothingFoundText": "Durchsucht werden Namen, Projekte, alles, was du je geschrieben hast, und Claudes Antworten.",
   "onItsWay": "unterwegs",
   "open": "Öffnen",
   "openShell": "Eingabezeile öffnen",
@@ -71,7 +71,7 @@
   "saved": "„{name}“ ist gespeichert.",
   "savingText": "Du hast „Mobilfunk sparen“ eingeschaltet, und gerade gibt es kein WLAN.",
   "savingTitle": "Noch nicht geladen",
-  "searching": "Sucht in allem, was du geschrieben hast …",
+  "searching": "Sucht in deinen Nachrichten und Claudes Antworten …",
   "sessionAway": "{name} zeigt dir diese Sitzung nicht mehr",
   "sessions": "Sitzungen",
   "sharedFiles": {

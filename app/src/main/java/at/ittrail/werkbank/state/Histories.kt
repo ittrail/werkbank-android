@@ -5,20 +5,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import at.ittrail.werkbank.kern.Author
+import at.ittrail.werkbank.kern.Client
+import at.ittrail.werkbank.kern.History
 import at.ittrail.werkbank.kern.Phrase
 import at.ittrail.werkbank.kern.Turn
 import at.ittrail.werkbank.text.Block
 import at.ittrail.werkbank.text.Markdown
+import at.ittrail.werkbank.text.marks
+import at.ittrail.werkbank.text.terms
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Der geladene Teil eines Verlaufs. Bleibt beim Wechsel der Ansicht stehen, damit Zurückkommen sofort geht. */
+/** Der geladene Teil eines Verlaufs. Bleibt beim Wechsel der Ansicht stehen, damit Zurückkommen sofort geht. until: So weit reicht er, wenn er an einer früheren Stelle beginnt; Neues kommt dort nie dazu. */
 @Stable
-class HistoryOf(private val store: Store, val id: String) {
+class HistoryOf(private val store: Store, val id: String, private val until: ULong? = null) {
+  /** Daran erkennt eine Ansicht, die das Drehen übersteht, ob sie zu diesem Verlauf schon gerollt ist */
+  val born = System.nanoTime()
   var turns by mutableStateOf<List<Turn>>(emptyList()); private set
   /** 0 = Anfang erreicht */
   var before by mutableStateOf(0uL); private set
@@ -39,16 +46,19 @@ class HistoryOf(private val store: Store, val id: String) {
 
   /** Holt das Ende neu und hängt es an das schon Geladene */
   fun refresh() {
+    if (until != null && (loaded || job?.isActive == true)) return
     if (job?.isActive == true) { again = true; return }
     val c = store.client ?: return
     job = store.scope.launch {
-      tried { c.history(id, null) }.onSuccess { h ->
+      tried { page(c) }.onSuccess { h ->
         change { old -> val (list, joined) = join(old, h.turns); if (!joined || !loaded) before = h.before; list }
         loaded = true; error = null; pending = pending.filterNot { it.arrived(turns) }
       }.onFailure { error = (it as at.ittrail.werkbank.kern.Fail).phrase(FETCH) }
       if (again) { again = false; job = null; refresh() }
     }
   }
+  /** Gleich nach einem Neustart kennt ein PC seine Verläufe noch nicht. Fragte die App nur einmal, hieße es zu Unrecht, die Stelle sei weg. */
+  private suspend fun page(c: Client): History { var h = c.history(id, until); var left = if (until == null) 0 else 5; while (h.turns.isEmpty() && left-- > 0) { delay(1_000); h = c.history(id, until) }; return h }
   fun more() {
     if (older || before == 0uL) return
     val c = store.client ?: return; older = true; val from = before
@@ -102,8 +112,16 @@ fun lines(turns: List<Turn>, parsed: MutableMap<String, List<Block>> = HashMap()
   return out.asReversed().toList()
 }
 
+/** Wohin ein Treffer führt. lead: der Kopf der Antwort; word: der Block darin mit dem ersten gesuchten Wort. Beides Stellen in den Zeilen, das Neueste zuerst. */
+class Goal(val lead: Int, val word: Int?, val turn: Turn, val terms: List<String>)
+/** Fehlt die Antwort, ist die Stelle weg. Haben zwei dieselbe Zeit, gilt die, in der es steht. */
+fun goalIn(lines: List<Line>, at: Long, q: String): Goal? = lines.indices.filter { i -> lines[i].let { it is Line.Lead && it.turn.at == at } }.map { lead ->
+  val blocks = (lead - 1 downTo 0).takeWhile { lines[it] is Line.Piece }.map { it to Markdown.textOf((lines[it] as Line.Piece).block) }; val terms = terms(q, blocks.map { it.second })
+  Goal(lead, blocks.firstOrNull { marks(it.second, terms).isNotEmpty() }?.first, (lines[lead] as Line.Lead).turn, terms)
+}.let { all -> all.firstOrNull { it.word != null } ?: all.firstOrNull() }
+
 class Histories(private val store: Store) {
   private val all = object : LinkedHashMap<String, HistoryOf>(8, .75f, true) { override fun removeEldestEntry(e: Map.Entry<String, HistoryOf>) = size > 8 }
-  operator fun get(id: String): HistoryOf = all.getOrPut(id) { HistoryOf(store, id) }
+  operator fun get(id: String, until: Long? = null): HistoryOf = all.getOrPut(if (until == null) id else "$id $until") { HistoryOf(store, id, until?.toULong()) }
   fun clear() = all.clear()
 }

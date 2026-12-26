@@ -48,7 +48,7 @@
   "noPreview": "Werkbank can’t show this kind of file itself. Another app on the device may be able to.",
   "noWork": "No PC on which you may work is reachable right now.",
   "nothingFound": "Nothing found",
-  "nothingFoundText": "Names, projects and everything you have ever written are searched.",
+  "nothingFoundText": "Names, projects, everything you have ever written and Claude’s answers are searched.",
   "onItsWay": "on its way",
   "open": "Open",
   "openShell": "Open a command line",
@@ -71,7 +71,7 @@
   "saved": "“{name}” is saved.",
   "savingText": "You turned on “Save mobile data”, and there is no Wi-Fi right now.",
   "savingTitle": "Not loaded yet",
-  "searching": "Searching everything you have written…",
+  "searching": "Searching your messages and Claude’s answers…",
   "sessionAway": "{name} no longer shows you this session",
   "sessions": "Sessions",
   "sharedFiles": {

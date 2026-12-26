@@ -4,6 +4,7 @@ import androidx.compose.runtime.saveable.SaverScope
 import at.ittrail.werkbank.state.Nav
 import at.ittrail.werkbank.state.Place
 import at.ittrail.werkbank.state.Sheet
+import at.ittrail.werkbank.state.Spot
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -29,6 +30,12 @@ class NavTest {
     val n = Nav(); n.open(a); n.open(b, side = true); val m = checkNotNull(Nav.Keep.restore(checkNotNull(with(Nav.Keep) { SaverScope { true }.save(n) })))
     assertEquals(n.all(), m.all()); assertEquals(n.panes.map { it.id }, m.panes.map { it.id }); assertEquals(1, m.active)
     m.closePane(1); m.open(c, side = true); assertEquals(false, m.panes[1].id in n.panes.map { it.id })
+  }
+  /** Ein Treffer schlägt eine Sitzung an seiner Stelle auf. Wer sie sonst irgendwo antippt, will ihr Ende. */
+  @Test fun treffer_fuehrt_an_die_stelle_und_sonst_nichts() {
+    val n = Nav(); val x = Spot(7, 70, "Mast"); n.open(a, spot = x); val first = checkNotNull(n.spots["a"]); assertEquals(x, first.copy(n = x.n)); n.open(a, spot = x); assertEquals(false, n.spots["a"] == first)
+    n.open(b); val m = checkNotNull(Nav.Keep.restore(checkNotNull(with(Nav.Keep) { SaverScope { true }.save(n) }))); assertEquals(n.spots.toMap(), m.spots.toMap()); n.back(); assertEquals(a, n.top); assertEquals(7L, n.spots["a"]?.before)
+    n.open(a); assertEquals(emptyMap<String, Spot>(), n.spots.toMap())
   }
   @Test fun aus_einer_haelfte_geoeffnet_bleibt_in_ihr() {
     val n = Nav(); n.open(a); n.open(b, side = true); assertEquals(1, n.active)

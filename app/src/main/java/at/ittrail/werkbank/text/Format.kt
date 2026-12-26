@@ -21,7 +21,7 @@ import java.time.temporal.ChronoUnit
 val LocalNow = compositionLocalOf { System.currentTimeMillis() }
 
 private fun at(ms: Long, zone: ZoneId): ZonedDateTime = Instant.ofEpochMilli(ms).atZone(zone)
-private fun Resources.format(skeleton: String) = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
+internal fun Resources.format(skeleton: String) = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
 
 /** Kurze Zeitangabe für schmale Spalten: jetzt, 4 min, 3 h, gestern, Montag, 12. Dez. */
 fun Resources.age(ms: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
@@ -30,7 +30,7 @@ fun Resources.age(ms: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): S
   val d = at(ms, zone).toLocalDate(); val today = at(now, zone).toLocalDate()
   return when (val days = ChronoUnit.DAYS.between(d, today)) { 0L -> t("time.hours", "n" to s / 3600); 1L -> t("time.yesterday"); else -> if (days < 7) weekday(d.dayOfWeek) else d.format(format(if (d.year == today.year) "dMMM" else "dMMMy")) }
 }
-private fun Resources.weekday(d: DayOfWeek) = d.getDisplayName(TextStyle.FULL_STANDALONE, locale)
+internal fun Resources.weekday(d: DayOfWeek) = d.getDisplayName(TextStyle.FULL_STANDALONE, locale)
 
 /** Wie „vor 4 Minuten“ für den, der zuhört: Die Abkürzungen der schmalen Spalte lesen sich schlecht vor. */
 fun Resources.spokenAge(ms: Long, now: Long): String = when {
@@ -60,14 +60,17 @@ fun Resources.bytes(n: Long): String {
 }
 fun clock(seconds: Double): String { val n = maxOf(0, seconds.toInt()); return (if (n >= 3600) "${n / 3600}:" else "") + "%02d:%02d".format(java.util.Locale.ROOT, n % 3600 / 60, n % 60) }
 
-/** Ein Satz, der sagt, was mit der Sitzung los ist */
-/** Ist der PC weg, weiß niemand, was die Sitzung dort tut. „Geparkt“ wäre geraten. */
-fun stateKey(s: Session, p: Project?): String = if (p?.offline == true) "app.offline" else stateKey(s)
-fun stateKey(s: Session): String = when (s.state) {
-  SessionState.DONE -> "common.statusDone"; SessionState.WAITING_PERMISSION -> "common.waitingPermission"; SessionState.WAITING_DIALOG -> "common.waitingDialog"; SessionState.WAITING_ANSWER -> "common.waitingAnswer"
-  SessionState.STARTING -> "common.statusStarting"; SessionState.BUSY -> "common.statusBusy"; SessionState.SHELL -> "common.statusShell"; SessionState.READY -> "common.statusReady"; SessionState.READY_ELSEWHERE -> "common.statusReadyElsewhere"; SessionState.PARKED -> "common.statusParked"
+/** Ein Satz, der sagt, was mit der Sitzung los ist. Ist der PC weg, weiß niemand, was sie dort tut. „Geparkt“ wäre geraten. */
+fun Resources.state(s: Session, now: Long, p: Project? = null): String = if (p?.offline == true) t("app.offline") else when (s.state) {
+  SessionState.DONE -> t("common.statusDone"); SessionState.WAITING_PERMISSION -> t("common.waitingPermission"); SessionState.WAITING_DIALOG -> t("common.waitingDialog"); SessionState.WAITING_ANSWER -> t("common.waitingAnswer")
+  SessionState.STARTING -> t("common.statusStarting"); SessionState.BUSY -> t("common.statusBusy"); SessionState.SHELL -> t("common.statusShell"); SessionState.READY -> t("common.statusReady"); SessionState.READY_ELSEWHERE -> t("common.statusReadyElsewhere"); SessionState.PARKED -> t("common.statusParked")
+  SessionState.AT_LIMIT -> t("common.statusLimit", "when" to near(s.limit?.resets ?: now, now)); SessionState.LIMIT_OVER -> t("common.statusLimitOver"); SessionState.GOES_ON -> t("common.statusGoesOn", "when" to near(s.limit?.again ?: now, now))
 }
+/** Am Limit stehen geblieben. Ob sie dabei offen ist, sagt `live`: Diese drei stehen auch anstelle von „geparkt“. */
+val Session.halted get() = state == SessionState.AT_LIMIT || state == SessionState.LIMIT_OVER || state == SessionState.GOES_ON
+/** Von einer geparkten, die nichts Besonderes hat, ist das Alter wichtiger als ihr Zustand */
+val Session.tells get() = live != null || attention != null || halted
 /** In „Braucht dich“ genügt „ist fertig“ */
-fun needKey(s: Session): String = if (s.attention?.reason == AttentionReason.DONE) "sidebar.done" else stateKey(s)
+fun Resources.need(s: Session, now: Long): String = if (s.attention?.reason == AttentionReason.DONE) t("sidebar.done") else state(s, now)
 fun host(url: String): String = runCatching { java.net.URI(url).host?.removePrefix("www.") }.getOrNull() ?: url
 fun leaf(path: String): String = path.trimEnd('\\', '/').let { it.substring(maxOf(it.lastIndexOf('\\'), it.lastIndexOf('/')) + 1) }.ifEmpty { path }

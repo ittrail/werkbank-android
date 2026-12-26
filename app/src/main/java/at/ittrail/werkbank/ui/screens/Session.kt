@@ -31,6 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,20 +67,22 @@ import at.ittrail.werkbank.state.Place
 import at.ittrail.werkbank.state.Sheet
 import at.ittrail.werkbank.state.asking
 import at.ittrail.werkbank.state.bring
+import at.ittrail.werkbank.state.cut
 import at.ittrail.werkbank.state.held
 import at.ittrail.werkbank.state.launchHere
 import at.ittrail.werkbank.state.live
 import at.ittrail.werkbank.state.pcName
 import at.ittrail.werkbank.state.put
 import at.ittrail.werkbank.state.quote
-import at.ittrail.werkbank.state.cut
 import at.ittrail.werkbank.state.rights
 import at.ittrail.werkbank.state.starts
 import at.ittrail.werkbank.terminal.TerminalLook
 import at.ittrail.werkbank.terminal.TerminalScreen
 import at.ittrail.werkbank.terminal.TerminalState
-import at.ittrail.werkbank.text.stateKey
+import at.ittrail.werkbank.text.LocalNow
+import at.ittrail.werkbank.text.state
 import at.ittrail.werkbank.text.t
+import at.ittrail.werkbank.text.tells
 import at.ittrail.werkbank.ui.LocalColors
 import at.ittrail.werkbank.ui.Type
 import at.ittrail.werkbank.ui.openLink
@@ -112,12 +116,14 @@ import kotlinx.coroutines.delay
 /** Eine Sitzung. Läuft sie hier, gibt es Verlauf und Terminal; wartet sie auf eine Freigabe, öffnet sie im Terminal, sonst im Verlauf. */
 @Composable
 fun SessionScreen(id: String) {
-  val store = LocalStore.current; val s = live(Part.SESSIONS, id) { session(id) }; val r = rights(id)
+  val store = LocalStore.current; val spot = LocalNav.current.spots[id]; val s = live(Part.SESSIONS, id) { session(id) }; val r = rights(id)
   if (s == null) { Page(t("common.session")) { val since = store.starting[id]; if (since != null) Starting(since, Modifier.padding(18.dp)) else if (r.pc.isEmpty()) Empty(t("app.gone"), t("session.gone")) else if (r.online) Empty(t("android.sessionAway", "name" to r.pc), t("remote.errRefused")) else Missing(r, t("remote.farAwayTitle", "name" to r.pc), t("session.farGone")) }; return }
   LaunchedEffect(id) { store.prefs.visited(id); if (s.ptyId != null) store.starting.remove(id) }
   val p = live(Part.SESSIONS, s.projectId) { project(s.projectId) }
   // Rückt sie in die andere Hälfte, bleibt das Terminal aufgeschlagen
   var terminal by rememberSaveable(id) { mutableStateOf(id in store.inTerminal || s.asking || s.state == SessionState.STARTING || (s.live?.here == true && s.lastPrompt.isBlank())) }
+  // Ein Treffer der Suche steht im Verlauf. Danach führt der Reiter wie immer ins Terminal und wieder zurück an die Stelle.
+  var led by rememberSaveable(id) { mutableIntStateOf(0) }; if (spot != null && led != spot.n) { led = spot.n; terminal = false }
   // Reißt die Verbindung ab, kennt der Stand das Terminal nicht mehr. Was dasteht, bleibt trotzdem stehen, bis der PC wieder da ist.
   var last by rememberSaveable(id) { mutableStateOf(s.ptyId) }; LaunchedEffect(s.ptyId, r.online) { if (r.online) last = s.ptyId }
   LaunchedEffect(s.ptyId) { s.ptyId?.let { store.terminals[it].again() } }
@@ -128,8 +134,10 @@ fun SessionScreen(id: String) {
   Page(null, lead = { Token(p, 34.dp) }, head = { SessionHead(s, p, shown && s.asking, pty != null && store.lost.any { it.id() == pty }, flat); if (flat) Tabs(terminal, Modifier.align(Alignment.Bottom), true) { terminal = it } }, actions = { SessionActions(s, r) }, slim = true) {
     if (tabs && !flat) Tabs(terminal) { terminal = it }
     // Auch beim Start kann Claude etwas wissen wollen, etwa ob es dem Ordner trauen darf. Dann stehen die großen Tasten zum Antworten schon da.
+    // In einem niedrigen Fenster gehört jede Zeile dem Terminal; der Hinweis steht auch im Verlauf, und im Kopf steht, wie lange
+    if (shown && s.limit != null && !bigText && !WindowInsets.isImeVisible && LocalWindowInfo.current.containerDpSize.height > 600.dp) LimitNote(s, r, Modifier.background(LocalColors.current.table3))
     if (shown) TerminalPane(pty, s.projectId, r, s.asking || s.starts, s)
-    else { if (pty != null) NotSent(pty, r, s.held); HistoryView(s, r, Modifier.weight(1f)) { terminal = true } }
+    else { if (pty != null) NotSent(pty, r, s.held); key(spot) { HistoryView(s, r, Modifier.weight(1f), spot) { terminal = true } } }
   }
 }
 
@@ -137,7 +145,7 @@ fun SessionScreen(id: String) {
 private fun RowScope.SessionHead(s: Session, p: Project?, asking: Boolean, lost: Boolean, flat: Boolean) {
   val nav = LocalNav.current
   // Beide Zeilen zusammen sind eine Fläche, die sich gut treffen lässt
-  val state = if (s.live != null || s.attention != null) t(stateKey(s)) else null
+  val state = if (s.tells) LocalResources.current.state(s, LocalNow.current) else null
   // Mit großer Schrift zählt bei einer Frage jede Zeile für die Frage, und bei Nichtgesendetem jede für die Meldung (sie nennt den PC) und das Schreibfeld
   HeadText(s.title, if (flat) "" else if (bigText && (asking || lost)) (if (asking) state.orEmpty() else "") else listOfNotNull(p?.name, state, pcName(s.projectId)).joinToString(), Modifier.clip(RoundedCornerShape(4.dp)).clickable(onClickLabel = t("session.openProject", "name" to p?.name.orEmpty()), role = Role.Button) { nav.open(Place.OfProject(s.projectId)) }.heightIn(min = 48.dp), low = short, brief = state ?: p?.name.orEmpty(), most = if (flat && !bigText) 2 else 1)
 }

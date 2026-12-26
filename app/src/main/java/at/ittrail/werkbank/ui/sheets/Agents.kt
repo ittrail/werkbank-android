@@ -68,8 +68,9 @@ import at.ittrail.werkbank.state.tried
 import at.ittrail.werkbank.text.LocalNow
 import at.ittrail.werkbank.text.age
 import at.ittrail.werkbank.text.leaf
-import at.ittrail.werkbank.text.stateKey
+import at.ittrail.werkbank.text.state
 import at.ittrail.werkbank.text.t
+import at.ittrail.werkbank.text.tells
 import at.ittrail.werkbank.ui.LocalColors
 import at.ittrail.werkbank.ui.Type
 import at.ittrail.werkbank.ui.parts.Button
@@ -173,7 +174,7 @@ private fun agents(projectId: String?, samePc: Boolean, q: String): Agents {
 @Composable
 private fun AgentPick(s: Session, projects: Map<String, Project>, where: Boolean, enabled: Boolean, busy: Boolean, pick: () -> Unit) {
   val c = LocalColors.current; val res = LocalResources.current; val now = LocalNow.current; val p = projects[s.projectId]
-  val sub = listOfNotNull(if (where) p?.name else null, if (busy) t("common.sending") else if (s.live != null || s.attention != null) t(stateKey(s)) else t("dialogs.parkedAge", "age" to res.age(s.lastActivity, now))).joinToString()
+  val sub = listOfNotNull(if (where) p?.name else null, if (busy) t("common.sending") else if (s.tells) res.state(s, now) else t("dialogs.parkedAge", "age" to res.age(s.lastActivity, now))).joinToString()
   Pick("${s.title}, $sub", pick, enabled = enabled, lead = { if (where) Token(p, 32.dp) else ClaudeMark(markOf(s), size = 20.dp) }) { Ellipsis(s.title, style = Type.strong, lines = titleLines); Ellipsis(sub, color = c.ink2, style = Type.small) }
 }
 

@@ -49,7 +49,7 @@ import at.ittrail.werkbank.state.rights
 import at.ittrail.werkbank.text.LocalNow
 import at.ittrail.werkbank.text.age
 import at.ittrail.werkbank.text.spokenAge
-import at.ittrail.werkbank.text.stateKey
+import at.ittrail.werkbank.text.state
 import at.ittrail.werkbank.text.t
 import at.ittrail.werkbank.ui.Cargo
 import at.ittrail.werkbank.ui.Entry
@@ -79,7 +79,7 @@ import at.ittrail.werkbank.ui.projectActs
 import at.ittrail.werkbank.ui.sessionActs
 
 /** Wie viel in einem Bereich liegt */
-fun Counts.of(s: Section): Int = when (s) { Section.Agents -> sessions; Section.Assets -> assets; Section.Apps -> apps; Section.Sites -> sites; Section.Links -> links; Section.Contacts -> contacts; Section.Meetings -> meetings }.toInt()
+fun Counts.of(s: Section): Int = when (s) { Section.Agents -> sessions; Section.Assets -> assets; Section.Apps -> apps; Section.Sites -> sites; Section.Links -> links; Section.Contacts -> contacts; Section.Meetings -> meetings; Section.Plans -> plans }.toInt()
 
 /** Die Leiste aus Lack, wie am Desktop: Springen, Braucht dich, Projektbaum. */
 @Composable
@@ -135,7 +135,7 @@ private fun Branch(p: Project, open: Boolean, toggle: () -> Unit) {
 /** Aufgeklappt: die jüngsten Agents und die übrigen Bereiche, soweit etwas darin liegt */
 @Composable
 private fun Inside(p: Project) {
-  val nav = LocalNav.current; val c = LocalColors.current; val counts = live(Part.SESSIONS, LocalStore.current.tick(Part.FINDS), LocalStore.current.tick(Part.APPS), p.id) { counts(p.id) }; val list = live(Part.SESSIONS, p.id) { board(p.id, 6u) }; val shells = shells(p.id)
+  val nav = LocalNav.current; val c = LocalColors.current; val counts = live(Part.SESSIONS, LocalStore.current.tick(Part.FINDS), LocalStore.current.tick(Part.APPS), LocalStore.current.tick(Part.PLANS), p.id) { counts(p.id) }; val list = live(Part.SESSIONS, p.id) { board(p.id, 6u) }; val shells = shells(p.id)
   Column(Modifier.padding(start = 26.dp, bottom = 8.dp)) {
     val top = (list.needs + list.working + list.rest).sortedByDescending { it.lastActivity }.take(6)
     for (x in shells) androidx.compose.runtime.key(x.id) { Side("terminal", x.name, "") { nav.open(Place.Shell(p.id, x.id, x.name)) } }
@@ -154,7 +154,7 @@ private fun Side(icon: String?, text: String, count: String, go: () -> Unit) {
 private fun Twig(s: Session, p: Project) {
   val store = LocalStore.current; val nav = LocalNav.current; val res = LocalResources.current; val now = LocalNow.current; val c = LocalColors.current; val r = rights(s.id); val on = nav.top == Place.OfSession(s.id)
   val big = bigText; val acts = remember(s, r, res) { sessionActs(store, nav, res, s, r, true) }; val ink = if (on) c.ink else c.onLacquer
-  Entry(listOf(s.title, t(stateKey(s, p)), res.spokenAge(s.lastActivity, now)).filter { it.isNotEmpty() }.joinToString(), { nav.open(Place.OfSession(s.id)) }, Modifier.clip(RoundedCornerShape(6.dp)).then(if (on) Modifier.background(c.table) else Modifier), acts, on, cargo = Cargo(s.title, Place.OfSession(s.id))) {
+  Entry(listOf(s.title, res.state(s, now, p), res.spokenAge(s.lastActivity, now)).filter { it.isNotEmpty() }.joinToString(), { nav.open(Place.OfSession(s.id)) }, Modifier.clip(RoundedCornerShape(6.dp)).then(if (on) Modifier.background(c.table) else Modifier), acts, on, cargo = Cargo(s.title, Place.OfSession(s.id))) {
     val age: @Composable () -> Unit = { Text(res.age(s.lastActivity, now), color = if (on) c.ink2 else c.onLacquer2, style = Type.small) }
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 9.dp, vertical = if (wraps) 5.dp else 0.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
       ClaudeMark(markOf(s), size = 17.dp, onLacquer = !on); Column(Modifier.weight(1f)) { Ellipsis(s.title, Modifier, Type.second, ink); if (big) age() }; if (!big) age()

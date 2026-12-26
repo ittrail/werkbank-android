@@ -95,6 +95,12 @@ class TouchTest {
     s.ask(x); s.keys("3", 1)[0].click(); until("Nach dem Drehen steht das Terminal still") { !s.asks(x) }
   }
 
+  /** Ordnete sich der Kopf mit der Tastatur um, entstünde das Feld neu, und sie ginge ohne Ende auf und zu */
+  @Test fun in_der_suche_bleibt_die_tastatur_auch_bei_groesster_schrift() = on { s ->
+    shell("settings put system font_scale 2.0"); Thread.sleep(2000); s.settle(); s.main { it.tab(Place.Search) }; s.settle(); until("Die Tastatur kommt nicht") { keyboard() }; Thread.sleep(1500)
+    shell("input text Meldung"); until("Das Getippte kommt nicht an") { ui.hasObject(By.text("Meldung")) }; repeat(10) { assertTrue("Die Tastatur geht zu", keyboard()); Thread.sleep(150) }
+  }
+
   @Test fun mit_offener_tastatur_bleiben_zeilen_vom_terminal() = on { s ->
     val x = s.first(); s.main { it.open(Place.OfSession(x.id)) }; s.settle(); val few = ArrayList<String>(); val way = ui.displayRotation
     for (font in listOf("1.0", "2.0")) for (turn in listOf(0, 1)) {

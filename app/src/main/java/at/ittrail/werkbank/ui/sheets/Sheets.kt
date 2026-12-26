@@ -50,7 +50,7 @@ fun Sheets() {
     when (x) {
       is Sheet.NewAgent -> NewAgent(x, close); is Sheet.Give -> Give(x, close); is Sheet.Shared -> SharedIn(x, close); is Sheet.Attach -> Attach(x.sessionId, close)
       is Sheet.TakeOver -> TakeOver(x, close); is Sheet.Move -> Move(x.sessionId, close); is Sheet.EditProject -> EditProject(x.id, close); Sheet.NewProject -> NewProject(close); Sheet.Hidden -> Hidden(close)
-      is Sheet.EditSite -> EditSite(x, close); is Sheet.EditLink -> EditLink(x, close); is Sheet.EditContact -> EditContact(x, close); is Sheet.EditPeer -> EditPeer(x.id, close); is Sheet.CutPeer -> CutPeer(x.id, close); is Sheet.ProxyCode -> ProxyCode(x.peerId, close)
+      is Sheet.EditSite -> EditSite(x, close); is Sheet.EditLink -> EditLink(x, close); is Sheet.EditContact -> EditContact(x, close); is Sheet.EditPlan -> EditPlan(x, close); is Sheet.EditPeer -> EditPeer(x.id, close); is Sheet.CutPeer -> CutPeer(x.id, close); is Sheet.ProxyCode -> ProxyCode(x.peerId, close)
       is Sheet.RenameMeeting -> RenameMeeting(x.id, close); is Sheet.BinMeeting -> BinMeeting(x.id, close); Sheet.Keys -> Keys(close)
     }
   }

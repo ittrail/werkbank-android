@@ -165,6 +165,7 @@ object Markdown {
 
   /** Nur der Text, etwa für eine Zeile in einer Liste */
   fun plain(s: String): String = parse(s).joinToString(" ") { it.words() }
+  fun textOf(b: Block): String = b.words()
   private fun List<Run>.words() = joinToString("") { it.text }
   private fun Block.words(): String = when (this) { is Block.Head -> runs.words(); is Block.Para -> runs.words(); is Block.Item -> runs.words(); is Block.Code -> text; is Block.Quote -> blocks.joinToString(" ") { it.words() }; is Block.Table -> (listOf(head) + rows).joinToString(" ") { r -> r.joinToString(" ") { it.words() } }; Block.Rule -> "" }
 }

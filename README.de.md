@@ -3,6 +3,7 @@
 Damit behältst du die Sitzungen von [Claude Code](https://code.claude.com) auf deinen Rechnern vom Handy oder Tablet aus im Blick, gibst Antworten und bedienst ihre
 Terminals. Die App ist eine Fernbedienung für [Werkbank](https://github.com/ittrail/werkbank) auf dem PC oder den
 [Dienst ohne Fenster](https://github.com/ittrail/werkbank-headless). Auf dem Handy selbst läuft kein Claude.
+Dazu zeigt die App, wie viel von deinem Claude-Abo verbraucht ist, und startet Aufträge nach Zeitplan.
 
 Sie läuft ab Android 10 auf Handys, Tablets, Foldables und im Desktop-Modus. Verbindungen sind von Gerät zu Gerät verschlüsselt.
 
@@ -91,7 +92,7 @@ Auf einem Mac, mit zwei Emulatoren, die `werkbank-handy` und `werkbank-tablet` h
 
 | Repo | Inhalt |
 |---|---|
-| [werkbank](https://github.com/ittrail/werkbank) | Das Windows-Programm, mit dem sich die App verbindet |
+| [werkbank](https://github.com/ittrail/werkbank) | Das Programm mit Fenster, mit dem sich die App verbindet |
 | [werkbank-headless](https://github.com/ittrail/werkbank-headless) | Der Dienst ohne Fenster für Windows, macOS und Linux |
 | [werkbank-proxy](https://github.com/ittrail/werkbank-proxy) | Der Vermittler, über den die Geräte einander finden |
 | [werkbank-client-kern](https://github.com/ittrail/werkbank-client-kern) | Der gemeinsame Rust-Kern der beiden Apps |

@@ -38,9 +38,9 @@ fun Text(text: String, modifier: Modifier = Modifier, color: Color = Color.Unspe
 }
 
 @Composable
-fun Text(text: AnnotatedString, modifier: Modifier = Modifier, color: Color = Color.Unspecified, style: TextStyle = LocalTextStyle.current, maxLines: Int = Int.MAX_VALUE, overflow: TextOverflow = TextOverflow.Clip) {
+fun Text(text: AnnotatedString, modifier: Modifier = Modifier, color: Color = Color.Unspecified, style: TextStyle = LocalTextStyle.current, softWrap: Boolean = true, maxLines: Int = Int.MAX_VALUE, overflow: TextOverflow = TextOverflow.Clip, laid: (TextLayoutResult) -> Unit = {}) {
   val big = bigText; var torn by remember(text) { mutableStateOf(false) }
-  Plain(text, modifier, color, style = if (torn) style.copy(hyphens = Hyphens.Auto) else style, maxLines = maxLines, overflow = overflow, onTextLayout = { if (big && !torn && it.tears()) torn = true })
+  Plain(text, modifier, color, style = if (torn) style.copy(hyphens = Hyphens.Auto) else style, softWrap = softWrap, maxLines = maxLines, overflow = overflow, onTextLayout = { if (big && softWrap && !torn && it.tears()) torn = true else laid(it) })
 }
 /** Reißt der Umbruch ein Wort auseinander? Erst dann wird getrennt, sonst stünde in jeder zweiten Überschrift ein Trennstrich. */
 private fun TextLayoutResult.tears(): Boolean { val s = layoutInput.text; return (0 until lineCount - 1).any { val e = getLineEnd(it); e in 1 until s.length && s[e - 1].isLetter() && s[e].isLetter() } }

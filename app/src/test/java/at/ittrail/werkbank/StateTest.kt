@@ -24,6 +24,7 @@ import at.ittrail.werkbank.ui.screens.Seen
 import at.ittrail.werkbank.ui.screens.Tape
 import at.ittrail.werkbank.ui.screens.pegs
 import at.ittrail.werkbank.ui.screens.shelf
+import at.ittrail.werkbank.ui.screens.yoursIn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -70,6 +71,11 @@ class StateTest {
   @Test fun `Zeilen stehen verkehrt herum und haben eindeutige Schlüssel`() {
     val l = lines(listOf(turn(1, "Frage", Author.YOU), turn(2, "# A\n\nb"), turn(2, "# A\n\nb")))
     assertEquals(7, l.size); assertTrue(l.last() is Line.You); assertTrue(l.first() is Line.Piece); assertEquals(l.size, l.map { it.key }.toSet().size)
+  }
+
+  @Test fun `Die Sprünge kennen jede deiner Nachrichten, auch die noch unterwegs`() {
+    val l = lines(listOf(turn(1, "Frage", Author.YOU), turn(2, "a\n\nb"), turn(3, "Noch eine", Author.YOU), turn(4, "c")))
+    assertEquals(listOf(2, 6), yoursIn(l, 0, 0)); assertEquals(listOf(1, 2, 5, 9), yoursIn(l, 2, 1)); assertEquals(emptyList<Int>(), yoursIn(emptyList(), 0, 1))
   }
 
   @Test fun `Tage zählen nach dem Kalender, nicht nach Stunden`() {

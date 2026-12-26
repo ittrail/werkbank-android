@@ -165,12 +165,20 @@ fun SwitchRow(title: String, on: Boolean, set: (Boolean) -> Unit, modifier: Modi
   val c = LocalColors.current
   Row(modifier.fillMaxWidth().toggleable(on, enabled, Role.Switch, onValueChange = set).padding(horizontal = 18.dp, vertical = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) { Text(title, color = if (enabled) c.ink else c.ink2); if (hint != null) Text(hint, Modifier.padding(top = 2.dp), c.ink2, style = Type.small) }
-    Box(Modifier.size(46.dp, 26.dp).drawBehind {
-      val r = CornerRadius(size.height / 2); drawRoundRect(if (on) c.green else c.table3, cornerRadius = r); drawRoundRect(if (on) c.green else c.line2, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-      drawCircle(if (on) c.onGreen else c.ink2, 9.dp.toPx(), Offset(if (on) size.width - 13.dp.toPx() else 13.dp.toPx(), center.y))
-    })
+    Switch(on)
   }
 }
+@Composable
+private fun Switch(on: Boolean) {
+  val c = LocalColors.current
+  Box(Modifier.size(46.dp, 26.dp).drawBehind {
+    val r = CornerRadius(size.height / 2); drawRoundRect(if (on) c.green else c.table3, cornerRadius = r); drawRoundRect(if (on) c.green else c.line2, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+    drawCircle(if (on) c.onGreen else c.ink2, 9.dp.toPx(), Offset(if (on) size.width - 13.dp.toPx() else 13.dp.toPx(), center.y))
+  })
+}
+/** Nur der Schalter, etwa am Ende einer Zeile, die selbst etwas anderes tut. Schalten lässt sich seine ganze Fläche. */
+@Composable
+fun Toggle(label: String, on: Boolean, set: (Boolean) -> Unit, modifier: Modifier = Modifier) = Box(modifier.size(70.dp, 56.dp).clip(RoundedCornerShape(8.dp)).toggleable(on, role = Role.Switch, onValueChange = set).semantics { contentDescription = label }, Alignment.Center) { Switch(on) }
 
 /** Auswahl aus wenigen Möglichkeiten, je eine Zeile */
 @Composable

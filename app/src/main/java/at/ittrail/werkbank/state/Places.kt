@@ -7,10 +7,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.toMutableStateList
 import kotlinx.parcelize.Parcelize
 
@@ -28,10 +30,11 @@ sealed interface Place : Parcelable {
   @Parcelize data object Connections : Place
   @Parcelize data object Join : Place
   @Parcelize data object Settings : Place
+  @Parcelize data object Usage : Place
   @Parcelize data object Licences : Place
 }
 enum class Section(val key: String, val icon: String) {
-  Agents("common.agents", "agents"), Assets("common.assets", "assets"), Apps("common.apps", "apps"), Sites("common.sitebin", "sitebin"), Links("common.links", "links"), Contacts("common.contacts", "contacts"), Meetings("common.meetings", "meetings")
+  Agents("common.agents", "agents"), Assets("common.assets", "assets"), Apps("common.apps", "apps"), Sites("common.sitebin", "sitebin"), Links("common.links", "links"), Contacts("common.contacts", "contacts"), Meetings("common.meetings", "meetings"), Plans("common.plans", "plans")
 }
 
 /** Was von unten hereinkommt und wieder geht: Fragen und Formulare. */
@@ -47,6 +50,7 @@ sealed interface Sheet : Parcelable {
   @Parcelize data class EditSite(val projectId: String, val id: String? = null) : Sheet
   @Parcelize data class EditLink(val projectId: String, val id: String? = null) : Sheet
   @Parcelize data class EditContact(val projectId: String, val id: String? = null) : Sheet
+  @Parcelize data class EditPlan(val projectId: String, val id: String? = null) : Sheet
   @Parcelize data class EditPeer(val id: String) : Sheet
   @Parcelize data class CutPeer(val id: String) : Sheet
   @Parcelize data class ProxyCode(val peerId: String) : Sheet
@@ -58,8 +62,11 @@ sealed interface Sheet : Parcelable {
   @Parcelize data object Keys : Sheet
 }
 
+/** Frühere Stelle in einem Verlauf, an die ein Treffer führt: `AnswerHit.before` und `at`, dazu die Suche. n unterscheidet zwei Tipps auf denselben Treffer. */
+@Parcelize data class Spot(val before: Long, val at: Long, val q: String, val n: Int = 0) : Parcelable
+
 @Parcelize data class Entry(val key: Int, val place: Place) : Parcelable
-@Parcelize private data class Saved(val panes: List<List<Entry>>, val ids: List<Int>, val active: Int, val ratio: Float, val sheet: Sheet?, val next: Int, val bar: Boolean) : Parcelable
+@Parcelize private data class Saved(val panes: List<List<Entry>>, val ids: List<Int>, val active: Int, val ratio: Float, val sheet: Sheet?, val next: Int, val bar: Boolean, val spots: Map<String, Spot>) : Parcelable
 
 /** id: Daran findet Compose nach einem Neustart wieder, was darin aufgeschlagen war. Am Objekt selbst ginge das nicht, es ist dann ein anderes. */
 @Stable
@@ -80,9 +87,12 @@ class Nav private constructor(private val now: Now, private val own: Pane?) {
   private class Now(saved: Saved?) {
     var next = saved?.next ?: 1
     val panes = saved?.run { panes.mapIndexed { i, p -> Pane(p, ids[i]) } }?.toMutableStateList() ?: mutableStateListOf(Pane(listOf(Entry(0, Place.Board)), 0))
+    val spots = mutableStateMapOf<String, Spot>().apply { saved?.spots?.let(::putAll) }
     var active by mutableIntStateOf(saved?.active ?: 0); var ratio by mutableFloatStateOf(saved?.ratio ?: .5f); var sheet by mutableStateOf(saved?.sheet); var bar by mutableStateOf(saved?.bar ?: true); var palette by mutableStateOf(false)
   }
   val panes: SnapshotStateList<Pane> get() = now.panes
+  /** Welche Sitzungen gerade an einer früheren Stelle aufgeschlagen sind. Ohne Eintrag steht der Verlauf am Ende. */
+  val spots: SnapshotStateMap<String, Spot> get() = now.spots
   var active by now::active
   /** Anteil des linken Bereichs */
   var ratio by now::ratio
@@ -101,8 +111,10 @@ class Nav private constructor(private val now: Now, private val own: Pane?) {
   val top: Place get() = pane.top.place
   private fun entry(p: Place) = Entry(now.next++, p)
 
-  fun open(place: Place, side: Boolean = false) {
+  fun open(place: Place, side: Boolean = false, spot: Spot? = null) {
     mine(); palette = false
+    // Wer eine Sitzung sonst irgendwo antippt, will ihr Ende sehen und nicht, was er zuletzt gesucht hat
+    if (place is Place.OfSession) { if (spot != null) spots[place.id] = spot.copy(n = now.next++) else spots.remove(place.id) }
     // Schon zu sehen: dorthin. Zweimal nebeneinander stünde dieselbe Sitzung nie richtig da, denn ein Terminal hat nur eine Größe und eine Schreibstelle.
     panes.indexOfFirst { it.top.place == place }.let { if (it >= 0) { active = it; if (side) beside(); return } }
     if (side && panes.size < 2) { panes.add(Pane(listOf(entry(place)), now.next++)); active = 1; alone(place); return }
@@ -129,9 +141,9 @@ class Nav private constructor(private val now: Now, private val own: Pane?) {
   val canBack: Boolean get() = pane.stack.size > 1
   fun back() { mine(); if (canBack) pane.stack.removeAt(pane.stack.lastIndex) else if (panes.size > 1) closePane(active) }
   fun closePane(i: Int) { if (panes.size > 1) { panes.removeAt(i); active = 0 } else pane.stack.run { clear(); add(Entry(0, Place.Board)) } }
-  fun reset() { panes.clear(); panes.add(Pane(listOf(Entry(0, Place.Board)), 0)); active = 0; sheet = null; palette = false }
+  fun reset() { panes.clear(); panes.add(Pane(listOf(Entry(0, Place.Board)), 0)); active = 0; sheet = null; palette = false; spots.clear() }
 
   companion object {
-    val Keep = Saver<Nav, Parcelable>({ n -> Saved(n.panes.map { it.stack.toList() }, n.panes.map { it.id }, n.active, n.ratio, n.sheet, n.now.next, n.bar) }, { Nav(Now(it as Saved), null) })
+    val Keep = Saver<Nav, Parcelable>({ n -> Saved(n.panes.map { it.stack.toList() }, n.panes.map { it.id }, n.active, n.ratio, n.sheet, n.now.next, n.bar, n.spots.toMap()) }, { Nav(Now(it as Saved), null) })
   }
 }

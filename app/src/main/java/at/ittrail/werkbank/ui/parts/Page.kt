@@ -76,9 +76,9 @@ fun RowScope.HeadText(title: String, sub: String, modifier: Modifier = Modifier,
   }
 }
 
-/** Eine Ansicht: Kopf aus Lack, darunter die glatte Arbeitsfläche. Am Tablet liegt die Fläche wie ein Blatt im Gehäuse. slim: Am quer gehaltenen Handy bleibt der Kopf einzeilig, und er weicht, wenn die Tastatur fast alles nimmt. */
+/** Eine Ansicht: Kopf aus Lack, darunter die glatte Arbeitsfläche. Am Tablet liegt die Fläche wie ein Blatt im Gehäuse. slim: Am quer gehaltenen Handy bleibt der Kopf einzeilig, und er weicht, wenn die Tastatur fast alles nimmt. typed: Im Kopf wird getippt. Dann ordnet er sich mit der Tastatur nicht um: Das Feld entstünde neu und verlöre den Fokus, die Tastatur ginge zu und mit dem Umbau wieder auf, ohne Ende. */
 @Composable
-fun Page(title: String?, modifier: Modifier = Modifier, lead: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, slim: Boolean = false, head: (@Composable RowScope.() -> Unit)? = null, body: @Composable ColumnScope.() -> Unit) {
+fun Page(title: String?, modifier: Modifier = Modifier, lead: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, slim: Boolean = false, typed: Boolean = false, head: (@Composable RowScope.() -> Unit)? = null, body: @Composable ColumnScope.() -> Unit) {
   val c = LocalColors.current; val f = LocalFrame.current; val wide = LocalWide.current
   val named: @Composable RowScope.() -> Unit = head ?: { if (title != null) Heading(title, Modifier.weight(1f).padding(vertical = 8.dp), Type.title) }
   val bar = @Composable { below: Boolean ->
@@ -99,7 +99,7 @@ fun Page(title: String?, modifier: Modifier = Modifier, lead: (@Composable () ->
   Column(modifier.fillMaxSize().then(if (wide) Modifier else if (side) Modifier.lacquer() else Modifier.background(c.table))) {
     // Zwischen Marke und Knöpfen bliebe großer Schrift nur eine schmale Spalte. Der Titel bekommt dann eine eigene Zeile.
     if (slim && tight) Box(if (wide) Modifier else Modifier.fillMaxWidth().lacquer().windowInsetsTopHeight(WindowInsets.safeDrawing))
-    else OnLacquer { if (roomy && !(slim && short) && (lead != null || head != null) && (f.back != null || f.close != null)) BoxWithConstraints { bar(roomWide < 560.dp) } else bar(false) }
+    else OnLacquer { if (!typed && roomy && !(slim && short) && (lead != null || head != null) && (f.back != null || f.close != null)) BoxWithConstraints { bar(roomWide < 560.dp) } else bar(false) }
     Column(Modifier.weight(1f).fillMaxWidth().then(if (wide) Modifier.clip(RoundedCornerShape(8.dp)).background(c.table) else if (side) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).background(c.table) else Modifier), content = body)
   }
 }

@@ -3,6 +3,7 @@
 Keep an eye on the [Claude Code](https://code.claude.com) sessions on your computers from your phone or tablet, answer them and use their
 terminals. The app is a remote control for [Werkbank](https://github.com/ittrail/werkbank) on your PC or the
 [service without a window](https://github.com/ittrail/werkbank-headless). Claude does not run on the phone itself.
+The app also shows how much of your Claude plan is used and lets you schedule tasks.
 
 It runs from Android 10 on phones, tablets, foldables and in desktop mode, in English and German. Connections are encrypted from device to device.
 
@@ -83,7 +84,7 @@ others, `WERKBANK_KERN` another place for the core.
 
 | Repository | What it is |
 |---|---|
-| [werkbank](https://github.com/ittrail/werkbank) | The Windows program that the app connects to |
+| [werkbank](https://github.com/ittrail/werkbank) | The program with a window that the app connects to |
 | [werkbank-headless](https://github.com/ittrail/werkbank-headless) | The service without a window for Windows, macOS and Linux |
 | [werkbank-proxy](https://github.com/ittrail/werkbank-proxy) | The relay through which the devices find each other |
 | [werkbank-client-kern](https://github.com/ittrail/werkbank-client-kern) | The shared Rust core of the two apps |

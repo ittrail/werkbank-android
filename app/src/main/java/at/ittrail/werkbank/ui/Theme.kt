@@ -30,6 +30,8 @@ import at.ittrail.werkbank.design.Palette
 /** Farben des Themas. Gelb (`sign`) heißt immer und nur „braucht dich“, Rot heißt Löschen oder Aufnahme. */
 @Immutable
 class Colors(p: Palette.Set, val dark: Boolean) {
+  /** Alles, auch die Farben nur eines Bausteins */
+  val set = p
   val lacquer = Color(p.lack); val lacquerHigh = Color(p.lackHoch); val lacquerLow = Color(p.lackTief); val lacquerLine = Color(p.lackLinie)
   val onLacquer = Color(p.lackInk); val onLacquer2 = Color(p.lackInk2)
   val table = Color(p.tisch); val table2 = Color(p.tisch2); val table3 = Color(p.tisch3)
@@ -80,7 +82,8 @@ fun WerkbankTheme(dark: Boolean, content: @Composable () -> Unit) {
     (if (dark) darkColorScheme() else lightColorScheme()).copy(
       primary = c.green, onPrimary = c.onGreen, primaryContainer = c.greenLight, onPrimaryContainer = c.ink, secondary = c.green, onSecondary = c.onGreen,
       background = c.table, onBackground = c.ink, surface = c.table, onSurface = c.ink, onSurfaceVariant = c.ink2, surfaceVariant = c.table3,
-      surfaceContainer = c.table, surfaceContainerLow = c.table, surfaceContainerHigh = c.table, surfaceContainerHighest = c.table2, surfaceTint = c.table,
+      secondaryContainer = c.greenLight, onSecondaryContainer = c.ink, tertiary = c.green, onTertiary = c.onGreen, tertiaryContainer = c.greenLight, onTertiaryContainer = c.ink,
+      surfaceContainer = c.table, surfaceContainerLowest = c.table, surfaceContainerLow = c.table, surfaceContainerHigh = c.table, surfaceContainerHighest = c.table2, surfaceTint = c.table,
       outline = c.line2, outlineVariant = c.line, error = c.red, onError = c.onRed, scrim = Color(0xFF0F1612),
     )
   }

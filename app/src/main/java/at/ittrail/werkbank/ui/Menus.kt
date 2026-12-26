@@ -31,6 +31,7 @@ fun sessionActs(store: Store, nav: Nav, res: Resources, s: Session, r: Rights, w
     if (w && extern) Act(res.t("menus.bringHere"), "bring") { nav.sheet = Sheet.TakeOver(s.id) } else null,
     if (w && s.attention != null) Act(res.t("menus.markSeen"), "eye") { store.act { seen(s.id) } } else null,
     if (w) Act(res.t("menus.keepAwake"), "keep", checked = s.keep) { store.act { setKeep(s.id, !s.keep) } } else null,
+    if (r.plan && s.limit != null) Act(res.t("plan.goOnMenu"), "plans", checked = s.limit?.again != null) { store.act { setGoOn(s.id, s.limit?.again == null) } } else null,
     Unit,
     if (w) Act(res.t("menus.agentSameFolder"), "agents") { nav.sheet = Sheet.NewAgent(s.projectId, s.cwd) } else null,
     if (w) Act(res.t("android.shellSameFolder"), "terminal") { store.shell(nav, s.projectId, s.cwd) } else null,
@@ -43,6 +44,7 @@ fun sessionActs(store: Store, nav: Nav, res: Resources, s: Session, r: Rights, w
 fun projectActs(store: Store, nav: Nav, res: Resources, p: Project, r: Rights, wide: Boolean): List<Act?> = clean(
   if (r.work) Act(res.t("menus.newAgent"), "agents") { nav.sheet = Sheet.NewAgent(p.id) } else null,
   if (r.work) Act(res.t("android.openShell"), "terminal") { store.shell(nav, p.id, p.root, title = p.name) } else null,
+  if (r.plan) Act(res.t("plan.addMenu"), "plans") { nav.sheet = Sheet.EditPlan(p.id) } else null,
   Act(res.t("menus.openProject"), "board") { nav.open(Place.OfProject(p.id)) },
   if (wide) Act(res.t("menus.openBeside"), "split") { nav.open(Place.OfProject(p.id), side = true) } else null,
   Unit,
