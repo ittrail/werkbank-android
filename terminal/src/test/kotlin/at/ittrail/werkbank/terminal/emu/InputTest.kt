@@ -102,7 +102,10 @@ class InputTest {
         // Mitten im Wort schreiben
         assertEquals(Edit.Steps(0, 0, "x", 0), steps("hallo", "haxllo", at = 2, to = 3))
     }
+    /** Android fragt ICU, die JVM kennt zusammengesetzte Emojis erst ab Java 20 */
+    private fun knowsEmoji() = org.junit.Assume.assumeTrue(System.getProperty("java.specification.version").orEmpty().toFloat() >= 20)
     @Test fun wholeCharacters() {
+        knowsEmoji()
         assertEquals(Edit.Steps(0, 1, "", 0), steps("a👷‍♀️", "a"))
         assertEquals(Edit.Steps(0, 1, "👷‍♀️", 0), steps("👷", "👷‍♀️"))
         assertEquals(Edit.Steps(0, 1, "ä", 0), steps("a", "ä"))
@@ -111,6 +114,7 @@ class InputTest {
     }
     /** Was herauskommt, wenn man die Tasten wirklich drückt, muss immer der neue Text mit der neuen Schreibmarke sein */
     @Test fun editsAlwaysLeadThere() {
+        knowsEmoji()
         val r = java.util.Random(4)
         val parts = listOf("a", "b", "ä", "日", "🚠", " ", "👷‍♀️", "ß")
         fun text() = List(r.nextInt(8)) { parts[r.nextInt(parts.size)] }

@@ -39,6 +39,12 @@ fun Resources.spokenAge(ms: Long, now: Long): String = when {
   // Mitten im Satz: „vor 11 Minuten“, „gestern“. Ein Datum beginnt mit dem Tag oder dem Monat, das bleibt, wie es ist.
   else -> android.text.format.DateUtils.getRelativeTimeSpanString(ms, now, android.text.format.DateUtils.MINUTE_IN_MILLIS).toString().let { if (now - ms < android.text.format.DateUtils.WEEK_IN_MILLIS) it.replaceFirstChar { x -> x.lowercase(locale) } else it }
 }
+/** Wie lange etwas gedauert hat: 41 s, 5 min, 1 h 20 min */
+fun Resources.span(ms: Long): String {
+  val s = (ms + 500) / 1000; if (s < 60) return t("session.seconds", "n" to s)
+  val m = s / 60; if (m < 60) return t("time.minutes", "n" to m)
+  return listOf(t("time.hours", "n" to m / 60), if (m % 60 > 0) t("time.minutes", "n" to m % 60) else "").filter { it.isNotEmpty() }.joinToString(" ")
+}
 /** Seit wann etwas weg ist: heute die Uhrzeit, sonst mit Tag */
 fun Resources.since(ms: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
   val d = at(ms, zone); val days = ChronoUnit.DAYS.between(d.toLocalDate(), at(now, zone).toLocalDate()); val time = d.format(format("jmm"))

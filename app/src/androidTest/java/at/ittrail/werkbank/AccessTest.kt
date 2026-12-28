@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
+import at.ittrail.werkbank.state.Line
 import at.ittrail.werkbank.state.Nav
 import at.ittrail.werkbank.state.Place
 import at.ittrail.werkbank.state.Saving
@@ -45,6 +46,9 @@ class AccessTest {
     val word = "Meldung"; val hit = runBlocking { c.searchAnswers(word) }.first(); ui.onNode(hasSetTextAction()).performTextInput(word); ui.waitUntil("Keine Treffer", 10_000) { ui.onAllNodesWithText(s.store.res.t("palette.answers")).fetchSemanticsNodes().isNotEmpty() }; s.look("Treffer") { }; s.look("Frühere Stelle") { it.open(Place.OfSession(hit.sessionId), spot = Spot(hit.before.toLong(), hit.at, word)) }
     val plan = c.projects().filter { c.rights(it.id).plan }.flatMap { c.plans(it.id) }.first { it.runs.size > 1 }; s.main { it.open(Place.OfProject(plan.projectId, Section.Plans)) }; ui.onNode(hasContentDescription(plan.title, true).and(hasClickAction()).and(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))).performClick(); s.look("Zeitplan offen") { }
     s.look("Terminal") { it.open(Place.OfSession(x.id)) }; s.look("Verlauf") { it.open(Place.OfSession(asleep.id)) }; s.look("Projekt") { it.open(Place.OfProject(p)) }
+    val work = c.sessions().first { it.id.endsWith("demo-1") }; val h = s.store.histories[work.id]; fun wait(ok: () -> Boolean) = ui.waitUntil("Der Subagent fehlt", 10_000, ok)
+    s.main { it.open(Place.OfSession(work.id)) }; if (work.ptyId != null) ui.onNode(hasText(s.store.res.t("session.history")).and(hasClickAction())).performClick(); wait { h.doing.isNotEmpty() }; s.look("Dateien und Subagents") { }
+    val runs = checkNotNull(h.now).agents.single().id; s.main { h.unfold(runs) }; wait { h.doing.any { it is Line.Brief } }; s.main { h.brief(runs, h.doing.first { it is Line.Brief }.key) }; wait { h.doing.any { it is Line.Task } }; s.look("Subagent offen") { }
     for (k in Section.entries) s.look("Projekt ${k.name}") { it.drop(Place.OfProject(p)); it.open(Place.OfProject(p, k)) }
     for (a in c.projects().flatMap { c.assets(it.id) }.distinctBy { it.kind }) s.look("Asset ${a.kind}") { it.open(Place.OfAsset(a.id)) }
     val file = c.projects().flatMap { c.assets(it.id) }.first(); s.main { s.store.savings.add(Saving(file.name)); s.store.say(phrase("android.saved", "name" to file.name)) }; Thread.sleep(900); s.look("Datei wird gespeichert") { it.open(Place.OfAsset(file.id)) }; s.main { s.store.savings.clear(); s.store.toasts.clear() }

@@ -2,7 +2,7 @@
 # Misst Kaltstart und Ruckeln der Release-Ausgabe im Emulator, mit 3000 Sitzungen und einem Verlauf von 2000 Nachrichten.
 # Vorher bauen: ./bau.sh :app:assembleRelease -Pwerkbank.szene=viele. Danach die gewöhnliche Ausgabe neu bauen, diese hier ist nur zum Messen.
 cd "$(dirname "$0")/.." && ./pruefung/emu.sh handy || exit 1
-adb() { "${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}/platform-tools/adb" -s emulator-5580 "$@"; }
+adb() { MSYS_NO_PATHCONV=1 "${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}/platform-tools/adb" -s emulator-5580 "$@"; }
 app=at.ittrail.werkbank; data=/data/data/$app
 adb root >/dev/null; sleep 2; adb uninstall $app >/dev/null; adb install -r app/build/outputs/apk/release/app-release.apk >/dev/null || exit 1
 adb shell "settings put global animator_duration_scale 1; settings put system font_scale 1.0; wm size reset; wm density reset; mkdir -p $data/shared_prefs; echo '<map><boolean name=\"beispiel\" value=\"true\" /></map>' > $data/shared_prefs/einstellungen.xml; chown -R \$(stat -c %u:%g $data) $data/shared_prefs; restorecon -R $data"

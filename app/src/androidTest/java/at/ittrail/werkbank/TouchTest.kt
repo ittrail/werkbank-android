@@ -35,7 +35,7 @@ import at.ittrail.werkbank.terminal.R as Words
 class TouchTest {
   private val device = InstrumentationRegistry.getInstrumentation(); private val ui = UiDevice.getInstance(device)
   private fun shell(s: String) = ParcelFileDescriptor.AutoCloseInputStream(device.uiAutomation.executeShellCommand(s)).use { String(it.readBytes()) }
-  @After fun aufraeumen() { shell("wm density reset"); shell("settings put system font_scale 1.0") }
+  @After fun aufraeumen() { shell("wm density reset"); shell("settings put system font_scale 1.0"); shell("settings put secure show_ime_with_hard_keyboard 0") }
 
   private fun on(wide: Boolean = false, go: (Stage) -> Unit) {
     shell("settings put secure show_ime_with_hard_keyboard 1"); Stage().use { if (wide) assumeTrue("nur auf breiten Schirmen", ui.displayWidth / device.targetContext.resources.displayMetrics.density >= 900); it.settle(); go(it) }
@@ -104,7 +104,8 @@ class TouchTest {
   @Test fun mit_offener_tastatur_bleiben_zeilen_vom_terminal() = on { s ->
     val x = s.first(); s.main { it.open(Place.OfSession(x.id)) }; s.settle(); val few = ArrayList<String>(); val way = ui.displayRotation
     for (font in listOf("1.0", "2.0")) for (turn in listOf(0, 1)) {
-      shell("settings put system font_scale $font"); shell("wm user-rotation lock ${(way + turn) % 4}"); until("Der Schirm dreht nicht") { ui.displayRotation == (way + turn) % 4 }; Thread.sleep(1500); s.settle(); all(say("1"), 1)
+      // Dreht es, während die neue Schrift noch ankommt, übergeht Android das Drehen, auch bei anderen Apps
+      shell("settings put system font_scale $font"); Thread.sleep(3000); shell("wm user-rotation lock ${(way + turn) % 4}"); until("Der Schirm dreht nicht") { ui.displayRotation == (way + turn) % 4 }; Thread.sleep(1500); s.settle(); all(say("1"), 1)
       // Wer antwortet, soll die Frage dabei lesen können: sie und ihre drei Möglichkeiten, in jeder Lage
       val free = s.rows().single(); println("Ohne Tastatur bei Schrift $font, gedreht $turn: $free"); if (free < 4f) few += "ohne Tastatur bei Schrift $font, gedreht $turn: $free"
       s.terminals().single().touch(); until("Die Tastatur kommt nicht") { keyboard() }; Thread.sleep(800); s.settle(); val rows = s.rows().single(); println("Zeilen bei Schrift $font, gedreht $turn: $rows"); // Quer am Handy lassen Tastatur und Tastenleiste bei doppelter Schrift nicht mehr als zwei übrig

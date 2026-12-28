@@ -2,8 +2,9 @@ package at.ittrail.werkbank
 
 import at.ittrail.werkbank.kern.Author
 import at.ittrail.werkbank.kern.Turn
+import at.ittrail.werkbank.state.Known
 import at.ittrail.werkbank.state.goalIn
-import at.ittrail.werkbank.state.lines
+import at.ittrail.werkbank.state.lay
 import at.ittrail.werkbank.text.marks
 import at.ittrail.werkbank.text.terms
 import at.ittrail.werkbank.ui.screens.excerpt
@@ -16,6 +17,7 @@ import org.junit.Test
 class FindTest {
   private fun found(text: String, q: String) = marks(text, terms(q, listOf(text))).map { text.substring(it.first, it.last + 1) }
   private fun turn(at: Long, text: String, by: Author = Author.CLAUDE) = Turn(by, text, at, 0u, 0u)
+  private fun lines(turns: List<Turn>) = lay(Known(turns)).lines
 
   @Test fun `Groß und klein, Akzente und Leerraum zählen nicht`() {
     assertEquals(listOf("Größe"), found("Die Größe passt", "GROSSE")); assertEquals(listOf("Straße"), found("Straße 9", "strasse")); assertEquals(listOf("Cafe\u0301"), found("Im Cafe\u0301 um drei", "café").map { it }); assertEquals(listOf("neuen\n  Mast"), found("den neuen\n  Mast", "neuen mast"))

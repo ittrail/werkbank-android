@@ -40,9 +40,13 @@ class Lock(private val ctx: Context, private val store: Store) {
       override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { asking = null; refused = true }
     })
   }
-  /** Verdeckt den Inhalt in der Übersicht der offenen Apps */
-  fun cover(activity: Activity, on: Boolean) {
-    if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(!on)
-    else activity.window.run { if (on) addFlags(WindowManager.LayoutParams.FLAG_SECURE) else clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+  /**
+   * Verdeckt den Inhalt in der Übersicht der offenen Apps und sperrt Bildschirmfotos, beides nur auf Wunsch. Bis Android 12 gibt es dafür nur eine gemeinsame Sperre:
+   * Solange die App vorne ist, gilt sie nur den Bildschirmfotos, erst beim Weggehen (`front` = false) der Übersicht.
+   */
+  fun cover(activity: Activity, front: Boolean) {
+    val hide = store.prefs.hideInRecents; val old = Build.VERSION.SDK_INT < 33
+    if (!old) activity.setRecentsScreenshotEnabled(!hide)
+    activity.window.run { if (!store.prefs.screenshots || old && hide && !front) addFlags(WindowManager.LayoutParams.FLAG_SECURE) else clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
   }
 }

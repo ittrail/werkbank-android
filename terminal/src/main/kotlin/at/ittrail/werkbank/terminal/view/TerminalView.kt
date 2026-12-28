@@ -483,6 +483,13 @@ internal class TerminalView(context: Context, private val state: TerminalState, 
 
     // Tasten
 
+    /**
+     * Escape einer angesteckten Tastatur kommt hier an, bevor die Bildschirmtastatur es sieht: Gboard klappte damit nur sich selbst zu, und Claude arbeitete weiter.
+     * Setzt sie gerade ein Wort zusammen, gehört ihr die Taste, denn sie bricht das Wort ab.
+     */
+    override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean =
+        if (keyCode != KeyEvent.KEYCODE_ESCAPE || typing.held.isNotEmpty()) super.onKeyPreIme(keyCode, event)
+        else if (event.action == KeyEvent.ACTION_DOWN) keys(keyCode, event) else state.open
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = keys(keyCode, event) || super.onKeyDown(keyCode, event)
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = Hardware.owns(keyCode, event) || super.onKeyUp(keyCode, event)
     @Deprecated("Kommt nur noch von alten Tastaturen")

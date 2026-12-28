@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -42,6 +43,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +56,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -69,11 +74,20 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import at.ittrail.werkbank.kern.AgentStatus
+import at.ittrail.werkbank.kern.Asset
+import at.ittrail.werkbank.kern.AssetKind
 import at.ittrail.werkbank.kern.LimitKind
+import at.ittrail.werkbank.kern.Part
+import at.ittrail.werkbank.kern.Phrase
 import at.ittrail.werkbank.kern.Rights
 import at.ittrail.werkbank.kern.Session
 import at.ittrail.werkbank.kern.SessionState
@@ -96,10 +110,13 @@ import at.ittrail.werkbank.text.LocalNow
 import at.ittrail.werkbank.text.dateTime
 import at.ittrail.werkbank.text.halted
 import at.ittrail.werkbank.text.near
+import at.ittrail.werkbank.text.span
 import at.ittrail.werkbank.text.state
 import at.ittrail.werkbank.text.t
+import at.ittrail.werkbank.ui.Entry
 import at.ittrail.werkbank.ui.LocalColors
 import at.ittrail.werkbank.ui.Type
+import at.ittrail.werkbank.ui.foldable
 import at.ittrail.werkbank.ui.openLink
 import at.ittrail.werkbank.ui.parts.Beside
 import at.ittrail.werkbank.ui.parts.BlockView
@@ -112,6 +129,7 @@ import at.ittrail.werkbank.ui.parts.Icon
 import at.ittrail.werkbank.ui.parts.IconButton
 import at.ittrail.werkbank.ui.parts.Kind
 import at.ittrail.werkbank.ui.parts.LocalFind
+import at.ittrail.werkbank.ui.parts.Mark
 import at.ittrail.werkbank.ui.parts.SwitchRow
 import at.ittrail.werkbank.ui.parts.Text
 import at.ittrail.werkbank.ui.parts.TextButton
@@ -121,8 +139,10 @@ import at.ittrail.werkbank.ui.parts.key
 import at.ittrail.werkbank.ui.parts.markOf
 import at.ittrail.werkbank.ui.parts.pageInsets
 import at.ittrail.werkbank.ui.parts.readable
+import at.ittrail.werkbank.ui.parts.roomWide
 import at.ittrail.werkbank.ui.parts.short
 import at.ittrail.werkbank.ui.parts.sign
+import at.ittrail.werkbank.ui.parts.titleLines
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
@@ -134,15 +154,34 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 fun HistoryView(s: Session, r: Rights, modifier: Modifier = Modifier, spot: Spot? = null, toTerminal: () -> Unit) {
   val store = LocalStore.current; val nav = LocalNav.current; val ctx = LocalContext.current; val c = LocalColors.current; val res = LocalResources.current; val now = LocalNow.current; val h = remember(s.id, spot) { store.histories[s.id, spot?.before] }
-  LaunchedEffect(h, r.online, s.lastActivity, s.state) { if (r.online) h.refresh() }
+  // Nennt der Stand neue Dateien, nennt sie auch der Verlauf. Und wie lange ein Subagent schon läuft, soll stimmen.
+  val files = store.tick(Part.FINDS); val beat = if (h.now?.agents.orEmpty().any { it.status == AgentStatus.RUNNING }) now else 0L
+  LaunchedEffect(h, r.online, s.lastActivity, s.state, files, beat) { if (r.online) h.refresh() }
   val list = rememberLazyListState(); val scope = rememberCoroutineScope()
   val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 } }
+  // Wer etwas auf- oder zuklappt, liest dort: Dann bleibt auch ganz unten alles stehen, bis wieder jemand rollt
+  val held = remember(h) { booleanArrayOf(false) }; LaunchedEffect(list, held) { snapshotFlow { list.isScrollInProgress }.collect { if (it) held[0] = false } }
+  val act: (HistoryOf.() -> Unit) -> Unit = remember(h) { { go -> held[0] = true; h.go() } }
+  // Von wem gerade etwas zu sehen ist, den fragt die App neu
+  val seen by remember(h) { derivedStateOf { list.layoutInfo.visibleItemsInfo.flatMap { h.within[it.key as? String ?: ""].orEmpty() }.toSet() } }
+  if (r.online) for (a in seen) key(a) { Watch(h, a, files) }
+  // Hier gelesen und nicht erst in der Liste: Sonst zeichnet sie sich manchmal schon mit den neuen Zeilen, bevor feststeht, wohin gerollt wird
+  val lines = h.lines; val doing = h.doing; val pending = h.pending
   // Wer ganz unten steht, will das Neue sehen; wer liest, bleibt, wo er ist
   // Was man selbst abschickt, will man sehen, auch wenn man gerade weit oben liest
-  val sent = remember(h) { intArrayOf(h.pending.size) }
-  val limit = spot == null && s.limit != null
-  DisposableEffect(h.lines, h.pending, limit) { if (spot == null && (list.firstVisibleItemIndex <= 1 || h.pending.size > sent[0])) list.requestScrollToItem(0); sent[0] = h.pending.size; onDispose {} }
-  val goal = remember(h, h.loaded) { if (spot != null && h.loaded) goalIn(h.lines, spot.at, spot.q) else null }; val find = remember(goal) { goal?.let { Find(it.terms, true) } }; val also = remember(goal) { goal?.let { Find(it.terms, false) } }
+  val sent = remember(h) { intArrayOf(pending.size) }
+  // Von unten: Limit, Subagents von jetzt, „arbeitet“, Abgeschicktes, Verlauf
+  val limit = spot == null && s.limit != null; val busy = spot == null && (s.state == SessionState.BUSY || s.state == SessionState.SHELL)
+  val first = if (limit) 1 else 0; val ahead = first + doing.size + if (busy) 1 else 0
+  // Was zuunterst steht. Ändert sich nur etwas darüber, etwa die Dauer eines Subagents, rückt nichts nach, solange man nicht genau am Ende ist.
+  val last = remember(h) { arrayOfNulls<Any>(1) }; val newest = listOf(limit, busy, doing.firstOrNull()?.key, pending.size, lines.firstOrNull()?.key)
+  DisposableEffect(lines, doing, pending, limit, busy) {
+    val end = list.firstVisibleItemIndex <= 1 && !held[0] && (newest != last[0] || list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0); last[0] = newest
+    if (spot == null && (end || pending.size > sent[0])) { held[0] = false; list.requestScrollToItem(0) }
+    else if (!list.isScrollInProgress) keep(list.layoutInfo.visibleItemsInfo.map { it.key to it.offset }, h.over) { k -> lines.at(k, ahead + pending.size) ?: doing.at(k, first) }?.let { (i, off) -> list.requestScrollToItem(i, off) }
+    sent[0] = pending.size; onDispose {}
+  }
+  val goal = remember(h, h.loaded) { if (spot != null && h.loaded) goalIn(lines, spot.at, spot.q) else null }; val find = remember(goal) { goal?.let { Find(it.terms, true) } }; val also = remember(goal) { goal?.let { Find(it.terms, false) } }; val word = remember(goal) { goal?.word?.let { lines[it].key } }
   // Gedreht oder zurückgekommen steht die Liste schon, wo zuletzt gelesen wurde
   var at by rememberSaveable { mutableLongStateOf(0) }; LaunchedEffect(goal) { if (goal != null && find != null && at != h.born) { at = h.born; list.show(goal, find) } }
   val early by remember { derivedStateOf { list.layoutInfo.run { visibleItemsInfo.lastOrNull()?.index ?: 0 } >= list.layoutInfo.totalItemsCount - 6 } }
@@ -150,30 +189,20 @@ fun HistoryView(s: Session, r: Rights, modifier: Modifier = Modifier, spot: Spot
   val link: (String) -> Unit = remember(s.projectId) { { openLink(store, nav, ctx, s.projectId, it) } }
   val waking = s.id in store.starting || s.state == SessionState.STARTING
   // Claude hat nichts mehr zu tun, und die Nachricht steht noch immer nicht da: Dann ist „unterwegs“ nicht mehr wahr
-  val still = r.online && !waking && (s.state == SessionState.READY || s.state == SessionState.DONE || s.state == SessionState.WAITING_ANSWER || s.halted && s.live?.here == true); LaunchedEffect(still, h.pending) { if (still && h.pending.isNotEmpty()) { delay(20_000); h.settled() } }
-  val busy = spot == null && (s.state == SessionState.BUSY || s.state == SessionState.SHELL)
+  val still = r.online && !waking && (s.state == SessionState.READY || s.state == SessionState.DONE || s.state == SessionState.WAITING_ANSWER || s.halted && s.live?.here == true); LaunchedEffect(still, pending) { if (still && pending.isNotEmpty()) { delay(20_000); h.settled() } }
   // Wo in der Liste deine Nachrichten stehen, das Neueste zuerst
-  val yours = remember(h.lines, h.pending, busy, limit) { yoursIn(h.lines, h.pending.size, (if (busy) 1 else 0) + if (limit) 1 else 0) }
+  val yours = remember(lines, pending, ahead) { yoursIn(lines, pending.size, ahead) }
   Column(modifier.fillMaxSize().imePadding()) {
     Box(Modifier.weight(1f).fillMaxWidth()) {
       LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(top = 16.dp, bottom = if (yours.isEmpty()) 20.dp else 72.dp), reverseLayout = true, horizontalAlignment = Alignment.CenterHorizontally) {
         val col = Modifier.fillMaxWidth().readable().padding(horizontal = 18.dp)
         if (limit) item("limit") { LimitNote(s, r, col.padding(top = 20.dp).background(c.table3, RoundedCornerShape(8.dp))) }
-        if (busy) item("busy") { Row(col.padding(top = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { ClaudeMark(markOf(s), size = 20.dp); Text(res.state(s, now), color = c.ink2, style = Type.second) } }
-        items(h.pending.asReversed(), { "p${it.turn.at}" }, { "you" }) { You(it.turn, col, true) }
-        items(h.lines, { it.key }, { it.javaClass }) { l ->
-          when (l) {
-            is Line.You -> You(l.turn, col, false)
-            is Line.Lead -> Lead(l.turn, col)
-            is Line.Piece -> { val block = @Composable { BlockView(l.block, link, col.padding(top = if (l.block is at.ittrail.werkbank.text.Block.Item) 5.dp else 10.dp)) }
-              if (goal == null || l.turn !== goal.turn) block() else CompositionLocalProvider(LocalFind provides if (h.lines.getOrNull(goal.word ?: -1) === l) find else also, content = block) }
-          }
-        }
+        items(doing, { it.key }, { it.javaClass }) { LineView(it, r, col, link, null, act) }
+        if (busy) item("busy") { Working(if (s.state == SessionState.BUSY) t("session.working") else res.state(s, now), h.now?.tools ?: 0u, markOf(s), col.padding(top = 16.dp)) }
+        items(pending.asReversed(), { "p${it.turn.at}" }, { "you" }) { You(it.turn, col, true, 0) }
+        items(lines, { it.key }, { it.javaClass }) { LineView(it, r, col, link, if (goal == null || it !is Line.Piece || it.turn !== goal.turn) null else if (it.key == word) find else also, act) }
         if (h.older) item("older") { Text(t("session.olderLoading"), col.padding(vertical = 12.dp), c.ink2, style = Type.second) }
-        if (h.lines.isEmpty() && h.pending.isEmpty()) item("none") {
-          val said = h.error?.let { t(it) } ?: if (h.loaded) t("session.historyEmpty") else if (r.online) t("session.historyLoading") else t("session.farHistory", "name" to r.pc)
-          Text(said, col.padding(vertical = 24.dp), c.ink2)
-        }
+        if (lines.isEmpty() && pending.isEmpty() && doing.isEmpty()) item("none") { Text(blank(h.error, h.loaded, "session.historyEmpty", r), col.padding(vertical = 24.dp), c.ink2) }
       }
       val toEnd: () -> Unit = { scope.launch { if (list.firstVisibleItemIndex > 30) list.scrollToItem(8); list.animateScrollToItem(0) } }
       Row(Modifier.align(Alignment.BottomEnd).padding(14.dp), Arrangement.spacedBy(8.dp)) {
@@ -188,6 +217,23 @@ fun HistoryView(s: Session, r: Rights, modifier: Modifier = Modifier, spot: Spot
 
 @Composable
 private fun Plate(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) { val c = LocalColors.current; Row(modifier.key(c.table, c.line2, false, 8.dp), verticalAlignment = Alignment.CenterVertically, content = content) }
+
+/** Fragt einen aufgeklappten Subagent, solange etwas von ihm im Bild ist und jemand hinsieht */
+@Composable
+private fun Watch(h: HistoryOf, agent: String, files: Int) {
+  val owner = LocalLifecycleOwner.current; val runs = agent in h.running
+  LaunchedEffect(h, agent, runs, files, owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { h.watch(agent, files) } }
+}
+private fun List<Line>.at(key: Any, ahead: Int): Int? = indexOfFirst { it.key == key }.takeIf { it >= 0 }?.plus(ahead)
+/**
+ * Die Liste hält von selbst ihre unterste Zeile fest. Kommt im Bild etwas dazu oder weg, schöbe das alles darüber. Hier bleibt darum die oberste stehen,
+ * die es noch gibt. seen: Schlüssel und Abstand von unten, die unterste zuerst; over: Unter dieser Zeile kam Früheres dazu, dann zählt, was unter ihr
+ * steht; at: neue Stelle einer Zeile. Heraus kommt, wohin gerollt wird.
+ */
+internal fun keep(seen: List<Pair<Any, Int>>, over: String?, at: (Any) -> Int?): Pair<Int, Int>? {
+  val i = seen.indexOfFirst { it.first == over }
+  return (if (i < 0) seen else seen.take(i)).asReversed().firstNotNullOfOrNull { (k, off) -> at(k)?.let { it to -off } }
+}
 
 /** Stellt den Kopf der gefundenen Antwort nach oben. Ist sie lang, geht es weiter bis zum ersten gesuchten Wort. */
 private suspend fun LazyListState.show(goal: Goal, find: Find) {
@@ -254,26 +300,89 @@ private fun Hops(list: LazyListState, yours: List<Int>, h: HistoryOf, toEnd: () 
 }
 
 private const val FOLD = 1400
-/** Was du geschrieben hast. Sehr Langes, etwa eingefügte Protokolle, steht zusammengeklappt. */
+/** Was du geschrieben hast. Sehr Langes, etwa eingefügte Protokolle, steht zusammengeklappt. hidden: Bilder dabei, die nicht darunter stehen */
 @Composable
-private fun You(x: Turn, modifier: Modifier, pending: Boolean) {
+private fun You(x: Turn, modifier: Modifier, pending: Boolean, hidden: Int) {
   val c = LocalColors.current; val res = LocalResources.current; val long = x.text.length > FOLD || x.text.count { it == '\n' } > 24; var open by remember(x) { mutableStateOf(false) }
   Column(modifier.padding(top = 26.dp).background(c.greenLight, RoundedCornerShape(topStart = 4.dp, topEnd = 12.dp, bottomEnd = 12.dp, bottomStart = 12.dp)).padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = if (long) 4.dp else 13.dp)) {
     val at = if (pending) t("android.onItsWay") else res.dateTime(x.at); if (at.isNotEmpty()) Text(at, Modifier.padding(bottom = 3.dp), c.ink2, style = Type.small)
-    SelectionContainer { Text(if (long && !open) x.text.take(FOLD).lineSequence().take(14).joinToString("\n") + " …" else x.text, style = Type.read.copy(fontWeight = FontWeight.Medium)) }
-    if (x.images > 0u) Text(t("session.images", "n" to x.images.toInt()), Modifier.padding(top = 3.dp), c.ink2, style = Type.small)
+    if (x.text.isNotBlank()) SelectionContainer { Text(if (long && !open) x.text.take(FOLD).lineSequence().take(14).joinToString("\n") + " …" else x.text, style = Type.read.copy(fontWeight = FontWeight.Medium)) }
+    if (hidden > 0) Text(t("session.images", "n" to hidden), Modifier.padding(top = 3.dp), c.ink2, style = Type.small)
     if (long) TextButton(t(if (open) "sidebar.showLess" else "android.showWhole"), { open = !open }, flush = true)
   }
 }
 @Composable
-private fun Lead(x: Turn, modifier: Modifier) {
-  val c = LocalColors.current; val store = LocalStore.current; val res = LocalResources.current
-  val head = listOf(res.dateTime(x.at), if (x.tools > 0u) t("session.steps", "n" to x.tools.toInt()) else "").filter { it.isNotEmpty() }.joinToString()
+private fun steps(n: UInt): String = if (n > 0u) t("session.steps", "n" to n.toInt()) else ""
+private fun told(vararg x: String): String = x.filter { it.isNotEmpty() }.joinToString()
+/** agent: Name des Subagents, von dem die Antwort ist. Wer zuhört, sieht nicht, dass sie eingerückt ist. */
+@Composable
+private fun Lead(x: Turn, modifier: Modifier, agent: String?) {
+  val c = LocalColors.current; val store = LocalStore.current; val head = told(LocalResources.current.dateTime(x.at), steps(x.tools)).ifEmpty { "Claude" }
+  val whose = agent?.let { if (it.isEmpty()) t("session.agent") else t("session.agentHistory", "name" to it) }
   Row(modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(head.ifEmpty { "Claude" }, Modifier.weight(1f), c.ink2, style = Type.small)
+    Text(head, Modifier.weight(1f).then(if (whose == null) Modifier else Modifier.semantics { contentDescription = "$whose, $head" }), c.ink2, style = Type.small)
     if (x.text.isNotBlank()) IconButton("copy", t("app.copyMessage"), { store.copy(x.text) }, tint = c.ink2, size = 17.dp)
   }
 }
+
+/** Eine Zeile im Verlauf. find: Hier steht das Gesuchte. act: tut etwas im Verlauf, bei dem alles stehen bleiben soll. */
+@Composable
+private fun LineView(l: Line, r: Rights, col: Modifier, link: (String) -> Unit, find: Find?, act: (HistoryOf.() -> Unit) -> Unit) {
+  val c = LocalColors.current; val m = col.inside(l.depth, c.line2)
+  when (l) {
+    is Line.You -> You(l.turn, m, false, l.hidden)
+    is Line.Lead -> Lead(l.turn, m, l.agent)
+    is Line.Piece -> { val block = @Composable { BlockView(l.block, link, m.padding(top = if (l.block is at.ittrail.werkbank.text.Block.Item) 5.dp else 10.dp)) }
+      if (find == null) block() else CompositionLocalProvider(LocalFind provides find, content = block) }
+    is Line.Files -> Files(l.files, r, m.padding(top = 14.dp))
+    is Line.Agent -> AgentHead(l, m.padding(top = 6.dp)) { act { unfold(l.run.id) } }
+    is Line.Brief -> FoldRow(t("session.agentBrief"), l.open, m, { act { brief(l.agent, l.key) } }) { Text(t("session.agentBrief"), style = Type.second) }
+    is Line.Task -> SelectionContainer(m.padding(bottom = 6.dp)) { Text(l.text) }
+    is Line.Older -> Box(m) { TextButton(t(if (l.busy) "session.olderLoading" else "session.older"), { act { earlier(l.agent) } }, flush = true) }
+    is Line.Works -> Working(t("session.agentWorks"), l.tools, Mark.Busy, m.padding(vertical = 10.dp))
+    is Line.Blank -> Text(blank(l.error, l.loaded, "session.agentEmpty", r), m.padding(vertical = 10.dp), c.ink2, style = Type.second)
+  }
+}
+/** Rückt ein, was zu einem Subagent gehört. Der Strich je Stufe läuft unter dessen Zeichen durch alle Zeilen. Ab der vierten Stufe bliebe am Handy zu wenig Breite. */
+private fun Modifier.inside(depth: Int, line: Color): Modifier {
+  val n = depth.coerceAtMost(3); if (n == 0) return this
+  return drawBehind { for (i in 0 until n) drawRect(line, Offset((18 * i + 6).dp.toPx(), 0f), Size(2.dp.toPx(), size.height)) }.padding(start = (18 * n).dp)
+}
+/** Zeile zum Auf- und Zuklappen */
+@Composable
+private fun FoldRow(spoken: String, open: Boolean, modifier: Modifier, flip: () -> Unit, content: @Composable RowScope.() -> Unit) = Entry(spoken, flip, modifier.foldable(open, flip)) {
+  Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 5.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Icon(if (open) "down" else "chevron", size = 14.dp, tint = LocalColors.current.ink2); content() }
+}
+@Composable
+private fun AgentHead(l: Line.Agent, modifier: Modifier, flip: () -> Unit) {
+  val c = LocalColors.current; val res = LocalResources.current; val a = l.run; val kind = t("session.agent")
+  val facts = told(a.model, if (a.at > 0 && a.until > a.at) res.span(a.until - a.at) else "", t(when (a.status) { AgentStatus.RUNNING -> "session.agentRuns"; AgentStatus.DONE -> "session.agentDone"; AgentStatus.STOPPED -> "session.agentStopped" }))
+  FoldRow(told(a.title, kind, facts), l.open, modifier, flip) {
+    Icon("agents", size = 18.dp, tint = c.ink2)
+    Column(Modifier.weight(1f)) { Ellipsis(a.title.ifEmpty { kind }, style = Type.strong, lines = titleLines); Text(facts, color = c.ink2, style = Type.small) }
+    if (a.status == AgentStatus.RUNNING) ClaudeMark(Mark.Busy, size = 16.dp)
+  }
+}
+/** Dateien zu einer Nachricht, wie auf der Seite Assets: Bilder als Vorschau, alles andere als Zeile. Die Reihenfolge bleibt, nur Bilder hintereinander teilen sich eine Reihe. */
+@Composable
+private fun Files(files: List<Asset>, r: Rights, modifier: Modifier) {
+  val said = t("session.assets"); val c = LocalColors.current
+  BoxWithConstraints(modifier.semantics { contentDescription = said; isTraversalGroup = true }) {
+    val columns = columnsIn(roomWide); val rows = remember(files, columns) { rowsOf(files, columns) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { for (x in rows) key(x[0].id) { if (x[0].kind == AssetKind.IMAGE) Tiles(x, columns, r) else FileRow(x[0], r, Modifier.clip(RoundedCornerShape(7.dp)).background(c.table2)) } }
+  }
+}
+internal fun rowsOf(files: List<Asset>, columns: Int): List<List<Asset>> {
+  val out = ArrayList<List<Asset>>()
+  for (a in files) { val last = out.lastOrNull(); if (last != null && a.kind == AssetKind.IMAGE && last[0].kind == AssetKind.IMAGE && last.size < columns) out[out.lastIndex] = last + a else out.add(listOf(a)) }
+  return out
+}
+/** Es arbeitet noch jemand: Claude selbst oder ein Subagent */
+@Composable
+private fun Working(text: String, tools: UInt, mark: Mark, modifier: Modifier) = Row(modifier, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { ClaudeMark(mark, size = 20.dp); Text(told(text, steps(tools)), color = LocalColors.current.ink2, style = Type.second) }
+/** Warum hier noch nichts steht. empty: wenn es wirklich nichts gibt */
+@Composable
+private fun blank(error: Phrase?, loaded: Boolean, empty: String, r: Rights): String = if (error != null) t(error) else if (loaded) t(empty) else if (r.online) t("session.historyLoading") else t("session.farHistory", "name" to r.pc)
 
 /** Das Schreibfeld. Darunter steht immer, wohin die Nachricht geht. */
 @OptIn(ExperimentalFoundationApi::class)

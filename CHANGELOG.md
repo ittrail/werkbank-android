@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0
+
+- The history shows the subagents Claude started: what they were asked, what they answered, how long they took, and who is still working.
+  They stay folded until you tap them.
+- Pictures and files stand below the message they belong to. A tap opens them.
+- You can take screenshots of the app again. A new switch in the settings, "Allow screenshots", turns them off.
+- Escape on a connected keyboard always reaches the terminal, even while the on-screen keyboard is open.
+- For TalkBack, the tabs "History" and "Terminal" keep their full height while the history scrolls below them.
+
+Subagents and files in the history need Werkbank 1.4 on the computer.
+
 ## 1.3.0
 
 The version number follows Werkbank from now on.

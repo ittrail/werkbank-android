@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
 import at.ittrail.werkbank.device.Notices
 import at.ittrail.werkbank.state.LocalStore
 import at.ittrail.werkbank.state.Nav
@@ -57,7 +58,7 @@ class MainActivity : ComponentActivity() {
       val system = isSystemInDarkTheme(); val dark = when (store.prefs.theme) { Theme.Auto -> system; Theme.Day -> false; Theme.Night -> true }
       // Oben liegt immer Lack, darum sind die Zeichen des Systems dort immer hell
       LaunchedEffect(dark) { enableEdgeToEdge(SystemBarStyle.dark(0), if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)); window.isNavigationBarContrastEnforced = false }
-      LaunchedEffect(store.prefs.hideInRecents) { app.lock.cover(this@MainActivity, store.prefs.hideInRecents) }
+      LaunchedEffect(store.prefs.hideInRecents, store.prefs.screenshots) { app.lock.cover(this@MainActivity, lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
       val nav = rememberSaveable(saver = Nav.Keep) { Nav() }.also { this.nav = it }; val holder = rememberSaveableStateHolder(); val locked = app.lock.locked && store.locks && app.lock.possible && store.client != null
       LaunchedEffect(arrived.size, store.client, locked, nav.sheet) { if (store.client != null && !locked) arrived.firstOrNull { !it.shares || nav.sheet !is Sheet.Shared }?.let { arrived.remove(it); open(it, nav) } }
       LaunchedEffect(locked) { if (!locked) app.notices.clear() }
@@ -67,6 +68,8 @@ class MainActivity : ComponentActivity() {
       } }
     }
   }
+  override fun onResume() { super.onResume(); werkbank.lock.cover(this, true) }
+  override fun onPause() { werkbank.lock.cover(this, false); super.onPause() }
   // Die Funktion gehört zu Activity und ist öffentlich. Lint hält sie nur wegen der Zwischenklasse aus androidx für gesperrt.
   @SuppressLint("RestrictedApi") override fun dispatchKeyEvent(event: KeyEvent) = keys?.invoke(event) == true || super.dispatchKeyEvent(event)
   override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); take(intent) }

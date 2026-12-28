@@ -7,6 +7,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import at.ittrail.werkbank.state.Place
@@ -32,10 +33,12 @@ class TapTest {
   /** Hin und her zwischen Tafel und Projekten, jede zweite Runde gleich nach dem Schließen eines Blatts oder mit einer Meldung im Bild */
   private fun tabs(turn: Int, rounds: Int) {
     Stage().use { s ->
-      s.turn(turn); assumeTrue("so breit steht statt der Leiste die Seitenleiste da", ui.displayWidth / device.targetContext.resources.displayMetrics.density < 840)
+      s.turn(turn); assumeTrue("so breit steht statt der Leiste die Seitenleiste da", ui.displayWidth / device.targetContext.resources.displayMetrics.density < 700)
       val order = listOf(Place.Projects to "common.projects", Place.Board to "common.board"); s.settle()
       // Von der jeweils anderen Ansicht aus gesucht: Auf ihrer eigenen steht das Wort auch als Überschrift da
-      val at = order.mapIndexed { i, (_, k) -> s.main { it.tab(order[1 - i].first) }; s.settle(); Thread.sleep(800); val word = By.text(s.store.res.t(k)); ui.wait(Until.hasObject(word), 10_000); checkNotNull(ui.findObjects(word).maxByOrNull { it.visibleCenter.y }) { s.photo(); k }.visibleCenter }; s.main { it.tab(Place.Board) }; s.settle(); val lost = ArrayList<String>()
+      val at = order.mapIndexed { i, (_, k) -> s.main { it.tab(order[1 - i].first) }; s.settle(); Thread.sleep(800); val word = By.text(s.store.res.t(k)); ui.wait(Until.hasObject(word), 10_000); 
+        // Baut sich die Ansicht noch um, gilt das Gefundene nicht mehr
+        var spot: android.graphics.Point? = null; until(k) { spot = try { ui.findObjects(word).map { it.visibleCenter }.maxByOrNull { it.y } } catch (_: StaleObjectException) { null }; spot != null }; checkNotNull(spot) }; s.main { it.tab(Place.Board) }; s.settle(); val lost = ArrayList<String>()
       for (i in 0 until rounds) {
         val want = order[i % 2].first; val before = any.nextInt(4); stall()
         if (before == 0) { s.main { it.sheet = Sheet.Keys }; Thread.sleep(500 + any.nextInt(300).toLong()); s.main { it.sheet = null } }

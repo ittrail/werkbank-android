@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.." || exit 1
 dev=$1 name=$2; shift 2
 case $dev in handy) s=emulator-5580 ;; tablet) s=emulator-5582 ;; esac
 ./pruefung/emu.sh "$dev" || exit 1
-adb() { "${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}/platform-tools/adb" -s "$s" "$@"; }
+adb() { MSYS_NO_PATHCONV=1 "${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}/platform-tools/adb" -s "$s" "$@"; }
 b= h= dpi= nur= schrift=1.0 nacht=no lang=de quer=0 tief=
 for x in "$@"; do case $x in nacht) nacht=yes ;; en) lang=en ;; quer) quer=1 ;; tief) tief=1 ;; *=*) declare "$x" ;; esac; done
 # Ein Handy steht von Natur aus hoch, das Tablet quer

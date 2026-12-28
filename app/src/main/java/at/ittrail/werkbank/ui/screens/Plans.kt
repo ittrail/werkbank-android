@@ -16,9 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.semantics.collapse
-import androidx.compose.ui.semantics.expand
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import at.ittrail.werkbank.kern.Part
 import at.ittrail.werkbank.kern.Plan
@@ -39,6 +36,7 @@ import at.ittrail.werkbank.text.t
 import at.ittrail.werkbank.ui.Entry
 import at.ittrail.werkbank.ui.LocalColors
 import at.ittrail.werkbank.ui.Type
+import at.ittrail.werkbank.ui.foldable
 import at.ittrail.werkbank.ui.parts.Act
 import at.ittrail.werkbank.ui.parts.Beside
 import at.ittrail.werkbank.ui.parts.Button
@@ -62,7 +60,7 @@ fun PlanRow(p: Plan, r: Rights) {
   val edit = { nav.sheet = Sheet.EditPlan(p.projectId, p.id) }; val drop = { store.removed(p.id, phrase("plan.removed", "title" to p.title)) { removePlan(p.id) }; Unit }; val turn = { on: Boolean -> store.act { setPlan(p.id, on) }; Unit }
   Column(if (open) Modifier.background(c.table2) else Modifier) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-      Entry((listOf(p.title) + told + listOfNotNull(ran)).joinToString(), { open = !open }, Modifier.weight(1f).semantics { if (open) collapse { open = false; true } else expand { open = true; true } }, if (!r.plan) emptyList() else clean(Act(res.t("plan.edit"), "pen") { edit() }, Act(res.t(if (p.on) "plan.turnOff" else "plan.turnOn"), "plans") { turn(!p.on) }, Unit, Act(res.t("plan.remove"), "trash") { drop() })) {
+      Entry((listOf(p.title) + told + listOfNotNull(ran)).joinToString(), { open = !open }, Modifier.weight(1f).foldable(open) { open = !open }, if (!r.plan) emptyList() else clean(Act(res.t("plan.edit"), "pen") { edit() }, Act(res.t(if (p.on) "plan.turnOff" else "plan.turnOn"), "plans") { turn(!p.on) }, Unit, Act(res.t("plan.remove"), "trash") { drop() })) {
         Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(start = 16.dp, end = if (r.plan) 4.dp else 16.dp, top = 9.dp, bottom = 9.dp), Arrangement.spacedBy(14.dp)) {
           Icon("plans", Modifier.padding(top = 2.dp), size = 20.dp, tint = c.ink2)
           Column(Modifier.weight(1f)) {

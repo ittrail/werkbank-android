@@ -37,6 +37,7 @@ class Prefs(private val ctx: Context) {
   var lock by Kept("sperre", if (p.contains("sperre")) p.getBoolean("sperre", true) else null) { k, v -> if (v == null) remove(k) else putBoolean(k, v) }
   var lockAfter by Kept("sperreNach", p.getInt("sperreNach", 60)) { k, v -> putInt(k, v) }
   var hideInRecents by flag("verdecken", true)
+  var screenshots by flag("bildschirmfotos", true)
   /** Vorschaubilder und Videos nur ohne Volumentarif */
   var saveData by flag("sparen", false)
   var demo by flag("beispiel", false)

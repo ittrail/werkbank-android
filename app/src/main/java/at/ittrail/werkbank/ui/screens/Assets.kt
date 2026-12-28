@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import at.ittrail.werkbank.MainActivity
@@ -75,6 +76,7 @@ import at.ittrail.werkbank.ui.parts.Icon
 import at.ittrail.werkbank.ui.parts.IconButton
 import at.ittrail.werkbank.ui.parts.LocalWide
 import at.ittrail.werkbank.ui.parts.Segments
+import at.ittrail.werkbank.ui.parts.bigText
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -107,9 +109,13 @@ fun Thumb(a: Asset, r: Rights, modifier: Modifier = Modifier) {
   Box(modifier.background(c.table3), Alignment.Center) { val i = img; if (i != null) Image(i, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Icon(a.icon, size = 26.dp, tint = c.ink2) }
 }
 
-fun LazyListScope.assetGrid(list: List<Asset>, columns: Int, r: Rights, key: String) = items(list.chunked(columns), { "$key-${it[0].id}" }, { "tiles" }) { row ->
-  Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp), Arrangement.spacedBy(14.dp)) { for (a in row) Tile(a, r, Modifier.weight(1f)); repeat(columns - row.size) { Box(Modifier.weight(1f)) } }
-}
+fun LazyListScope.assetGrid(list: List<Asset>, columns: Int, r: Rights, key: String) = items(list.chunked(columns), { "$key-${it[0].id}" }, { "tiles" }) { Tiles(it, columns, r, Modifier.padding(horizontal = 16.dp, vertical = 7.dp)) }
+/** Wie viele Kacheln nebeneinander Platz haben. Bei großer Schrift braucht jede mehr Breite. */
+@Composable
+fun columnsIn(wide: Dp): Int = if (bigText) (wide / 260.dp).toInt().coerceIn(1, 4) else (wide / 168.dp).toInt().coerceIn(2, 8)
+/** Eine Reihe im Raster. Ist sie nicht voll, bleibt rechts Platz. */
+@Composable
+fun Tiles(row: List<Asset>, columns: Int, r: Rights, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) { for (a in row) Tile(a, r, Modifier.weight(1f)); repeat(columns - row.size) { Box(Modifier.weight(1f)) } }
 @Composable
 private fun Tile(a: Asset, r: Rights, modifier: Modifier) {
   val nav = LocalNav.current; val c = LocalColors.current; val res = LocalResources.current; val now = LocalNow.current; val by = t(if (a.by == Author.YOU) "sidebar.fromYou" else "media.fromClaude")

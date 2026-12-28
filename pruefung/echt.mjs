@@ -1,5 +1,5 @@
 // Koppelt die fertige App im Emulator mit einer echten Werkbank über einen eigenen Proxy auf dem Mac und bedient sie von außen. Darum geht es auch mit der Release-Ausgabe, an die kein Testprogramm herankommt.
-// Aufruf auf dem Mac: node pruefung/echt.mjs debug|release [Ordner für Bilder] [Abschnitt …]. Vorher bauen; ../werkbank-client-kern/target/gegenseite.mjs und ../werkbank-proxy/paket kommen aus `node pruefung/bauen.mjs` im Kern; GEGENSEITE=… nennt eine andere gebaute Gegenstelle.
+// Aufruf auf dem Mac oder unter Windows in Git Bash (dort mit ANDROID_HOME): node pruefung/echt.mjs debug|release [Ordner für Bilder] [Abschnitt …]. Vorher bauen; ../werkbank-client-kern/target/gegenseite.mjs und ../werkbank-proxy/paket kommen aus `node pruefung/bauen.mjs` im Kern; GEGENSEITE=… nennt eine andere gebaute Gegenstelle.
 // Am Tablet: GERAET=tablet davor. Dann läuft statt „kamera“, „inhalt“, „hochladen“, „hintergrund“, „sperre“ und „tls“ der Abschnitt „geteilt“ mit zwei Sitzungen nebeneinander.
 // Einladungen gehen über Dateien mit Rechten 0600 auf das Gerät und werden nie ausgegeben. Der Zugangscode ist erfunden.
 import { execFileSync, spawn } from 'node:child_process';
@@ -7,20 +7,24 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import zlib from 'node:zlib';
 
-const [kind = 'debug', out = '/tmp/wb-echt', ...only] = process.argv.slice(2), root = path.resolve(import.meta.dirname, '..'), kern = path.resolve(root, '../werkbank-client-kern');
+const [kind = 'debug', out = '/tmp/wb-echt', ...only] = process.argv.slice(2), root = path.resolve(import.meta.dirname, '..'), kern = path.resolve(process.env.WERKBANK_KERN ?? path.join(root, '../werkbank-client-kern'));
 const app = 'at.ittrail.werkbank', CODE = 'Probe-Code-4711', WIDE = process.env.GERAET === 'tablet', DEV = WIDE ? 'emulator-5582' : 'emulator-5580', ADB = path.join(process.env.ANDROID_HOME ?? '/opt/homebrew/share/android-commandlinetools', 'platform-tools/adb');
 const PICTURE = path.join(kern, 'gestaltung/bilder/hammerschlag.png');
 const file = (l, n) => [path.join(root, 'texte', l, n), path.join(kern, 'texte', l, n)].find(fs.existsSync), texts = {};
 let lang = 'de';
 const t = (key, p = {}) => { const [a, b] = key.split('.'); const s = (texts[lang + a] ??= JSON.parse(fs.readFileSync(file(lang, `${a}.json`), 'utf8')))[b]; if (!s) throw new Error(`Text ${key} fehlt`); return s.replace(/\{(\w+)\}/g, (_, k) => p[k] ?? `{${k}}`); };
 // Die Zeitgrenze trifft den Emulator, nicht die App: Seine Konsole verschluckt nach Stunden gelegentlich einen Befehl, dann hinge der Lauf für immer
-const adb = (...a) => execFileSync(ADB, ['-s', DEV, ...a], { encoding: 'utf8', maxBuffer: 1e8, timeout: 120_000, stdio: ['ignore', 'pipe', 'pipe'] });
+// Unter Windows erreicht adb gelegentlich den eigenen Dienst nicht. Der Befehl lief dann gar nicht, noch einmal ist also unverfänglich.
+const adb = (...a) => { for (let i = 0; ; i++) try { return execFileSync(ADB, ['-s', DEV, ...a], { encoding: 'utf8', maxBuffer: 1e8, timeout: 120_000, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { if (i > 4 || !/cannot connect to daemon/.test(e.stderr)) throw e; } };
 const sh = (s) => adb('shell', s);
-execFileSync(path.join(root, 'pruefung/emu.sh'), [WIDE ? 'tablet' : 'handy'], { stdio: 'inherit' });
+execFileSync('bash', ['pruefung/emu.sh', WIDE ? 'tablet' : 'handy'], { cwd: root, stdio: 'inherit' });
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
 let n = 0, bad = 0;
 const ok = (what, good, more = '') => { if (!good) bad++; console.log(`${good ? 'ok    ' : 'FEHLER'} ${what}${more ? `  (${more})` : ''}`); return good; };
@@ -76,7 +80,7 @@ const port = await js(`w.r = await w.road('${CODE}'); w.a = await w.pc('Probe-PC
   w.a.call = async (v, m, a) => m === 'history' ? { turns: [{ role: 'du', text: 'mach die kopfzeile schmaler', at: now - 7e6 }, { role: 'claude', text: 'Erledigt, sie ist jetzt **48 Pixel** hoch.\\n\\n| Stelle | Höhe |\\n|---|---|\\n| Kopf | 48 |', at: now - 6e6, tools: 4 }], before: 0 }
     : m === 'search' ? [{ sessionId: 's2', text: 'mach die kopfzeile schmaler', at: now - 7e6 }] : old(v, m, a);
   return Number(new URL(w.r.url).port)`);
-const secrets = new Set([CODE]), tmp = fs.mkdtempSync('/tmp/wb-link-');
+const secrets = new Set([CODE]), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-link-'));
 /** Zugangscode, wie er am Link hängt: Länge, Anfang der Prüfsumme, Code */
 const sealed = (c) => Buffer.concat([Buffer.from([c.length]), createHash('sha256').update(c).digest().subarray(0, 4), Buffer.from(c)]).toString('base64url');
 /** Öffnet eine frische Einladung wie aus einer Nachricht. Sie geht als Datei auf das Gerät, damit sie in keiner Befehlszeile auf dem Mac steht. */
@@ -104,6 +108,15 @@ const trust = (pem) => {
 };
 const pid = () => { try { return sh(`pidof ${app}`).trim(); } catch { return ''; } };
 
+/** Malt den QR-Code. Am Mac macht das Swift, sonst die Bibliothek, mit der auch die Werkbank ihre Codes zeigt (../werkbank nach `npm ci`). */
+const paint = async (link, file) => {
+  if (process.platform === 'darwin') return execFileSync('swift', [path.join(root, 'pruefung/qr.swift'), file], { input: link, stdio: ['pipe', 'ignore', 'pipe'] });
+  const { encode } = await import(pathToFileURL(path.join(root, '../werkbank/node_modules/uqr/dist/index.mjs')).href), { data, size } = encode(link, { ecc: 'M', border: 4 }), px = 12, w = size * px;
+  const rows = Buffer.concat(data.flatMap((r) => { const line = Buffer.from([0, ...r.flatMap((on) => Array(px).fill(on ? 0 : 255))]); return Array(px).fill(line); })), head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(w, 4); head[8] = 8;
+  const part = (name, body) => { const b = Buffer.concat([Buffer.from(name), body]), n = Buffer.alloc(4), c = Buffer.alloc(4); n.writeUInt32BE(body.length); c.writeUInt32BE(zlib.crc32(b)); return Buffer.concat([n, b, c]); };
+  fs.writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', zlib.deflateSync(rows)), part('IEND', Buffer.alloc(0))]));
+};
+
 const parts = {
   async koppeln() {
     ok('erster Start zeigt Begrüßung und Knopf', !!(await find(t('app.connect'), 30))); snap('erster-start');
@@ -118,7 +131,7 @@ const parts = {
   async kamera() {
     // Der Emulator hängt ein Bild an die Wand seiner Szene und geht selbst hin. Der Code ist so lang wie im Alltag, samt Zugangscode.
     const code = path.join(tmp, 'code.png'), link = await js(`const r = await w.c.hub.invite(w.ALL); return r.link`); secrets.add(link.split('#')[1].split('~')[0]);
-    execFileSync('swift', [path.join(root, 'pruefung/qr.swift'), code], { input: link, stdio: ['pipe', 'ignore', 'pipe'] }); adb('emu', 'virtualscene-image', 'wall', code);
+    await paint(link, code); adb('emu', 'virtualscene-image', 'wall', code);
     await board(); await tap(t('app.connect')); const allow = await find(/^(While using the app|Während der Nutzung der App)$/, 8); ok('nach der Kamera wird erst beim Verbinden gefragt', !!allow); if (allow) sh(`input tap ${allow.x} ${allow.y}`);
     await sleep(3000); snap('kamera'); adb('emu', 'automation', 'play', path.join(path.dirname(ADB), '../emulator/resources/macros/Walk_to_image_room'));
     const sign = await find(/\d \d \d \d \d \d/, 60); ok(`QR-Code mit ${link.length} Zeichen aus dem Kamerabild gelesen`, !!sign); if (!sign) { snap('kamera-findet-nichts'); return; }
@@ -212,16 +225,23 @@ const parts = {
     // Der Emulator tippt selbst: Mit einem Aufruf je Zeichen bestimmte adb das Tempo. Unter Last kommen die Tasten trotzdem ungleich an, darum steht dabei, wann jede zugestellt war.
     const typed = (text, first = '') => {
       const at = sh(`at() { echo "$1 $(date +%s%N)"; }; ${first}for c in ${[...text].map((c) => c === ' ' ? '%s' : c).join(' ')}; do { input text $c; at $c; } & sleep 0.2; done; wait; input keyevent ENTER; at Enter`).trim().split('\n').map((l) => l.trim().split(' ')).map(([c, x]) => ({ c: c.replace('%s', '␣'), ms: Number(x) / 1e6 })).sort((a, b) => a.ms - b.ms);
-      const gaps = at.slice(1).map((x, i) => x.ms - at[i].ms), all = at.map((x) => `${x.c} ${Math.round(x.ms - at[0].ms)}`).join(', '); return { all, most: Math.round(Math.max(...gaps.slice(first ? 1 : 0))) };
+      const gaps = at.slice(1).map((x, i) => x.ms - at[i].ms), all = at.map((x) => `${x.c} ${Math.round(x.ms - at[0].ms)}`).join(', '); return { all, right: at.map((x) => x.c).join('').endsWith(`${text.replaceAll(' ', '␣')}Enter`), most: Math.round(Math.max(...gaps.slice(first ? 1 : 0))) };
     };
     await state(true); await board(); await tap(/Rechnungen als PDF/); await find(/^Antwort 1$/); await sleep(1500);
     await js(`const old = w.a.call.bind(w.a), set = (status, waitingFor) => w.a.set({ sessions: w.a.st.sessions.map((s) => s.id !== 's1' ? s : { ...s, live: { ...s.live, status, waitingFor }, attention: undefined }) });
-      w.a.call = async (v, m, a) => { const r = await old(v, m, a); if (v !== 'pc' && m === 'write' && a[0] === 't1' && a[1] === '1') setTimeout(() => { set('busy'); w.a.print('t1', '\\r\\nGut, ich lege sie an.\\r\\n> '); }, 250); return r; }`);
+      w.a.went = []; w.a.call = async (v, m, a) => { if (v !== 'pc' && m === 'write' && a[0] === 't1') w.a.went.push([Date.now(), a[1]]); const r = await old(v, m, a); if (v !== 'pc' && m === 'write' && a[0] === 't1' && a[1] === '1') setTimeout(() => { set('busy'); w.a.print('t1', '\\r\\nGut, ich lege sie an.\\r\\n> '); }, 250); return r; }`);
     for (const lag of [0, 600]) for (const from of [0, 0.3, 1]) {
-      await js(`w.r.lag = 0`); await state(true); inside(); await sleep(1500); await js(`w.r.lag = ${lag}; w.a.ptys.get('t1').typed = ''`); const one = await until(() => seen().find((x) => /^Antwort 1$/.test(x.desc) && x.on), 20); await sleep(900);
+      await js(`w.r.lag = 0`); await state(true); inside(); await sleep(1500); await js(`w.r.lag = ${lag}; w.a.went.length = 0; w.a.ptys.get('t1').typed = ''`); const one = await until(() => seen().find((x) => /^Antwort 1$/.test(x.desc) && x.on), 20); await sleep(900);
       const keys = typed(TEXT, `input tap ${one.x} ${one.y}; at Tipp; ${from ? `sleep ${from}; ` : ''}`); await sleep(1500 + 3 * lag); const is = (await got()).slice(1), lost = is === '', how = `getippt ab ${from} s, Leitung ${lag} ms`;
-      ok(`${how}: ganz oder gar nicht`, lost || is === `${TEXT}\r`, `${JSON.stringify(is)}, größter Abstand ${keys.most} ms`); console.log(`       zugestellt nach ms: ${keys.all}`); ok(`${how}: Verfällt es, sagt es die App, und nur dann`, !!(await find(note, 2)) === lost); if (from === 0) snap(`weitertippen-${lag}`);
-      await js(`w.r.lag = 0; w.a.ptys.get('t1').typed = ''`); await sleep(2500); typed(TEXT); ok(`${how}: Danach kommt es an, und der Hinweis ist weg`, !!(await until(async () => (await got()) === `${TEXT}\r`, 10)) && !(await find(note, 1)), JSON.stringify(await got()));
+      // Vertauscht schon das Werkzeug die Tasten, zählt nur, dass alle da sind und das Enter zuletzt kam
+      const same = (x) => keys.right ? x : [...x.slice(0, -1)].sort().join('') + x.slice(-1);
+      ok(`${how}: ganz oder gar nicht`, lost || same(is) === same(`${TEXT}\r`), `${JSON.stringify(is)}, der Reihe nach zugestellt: ${keys.right ? 'ja' : 'nein'}, größter Abstand ${keys.most} ms`); console.log(`       zugestellt nach ms: ${keys.all}`); ok(`${how}: Verfällt es, sagt es die App, und nur dann`, !!(await find(note, 2)) === lost); if (from === 0) snap(`weitertippen-${lag}`);
+      // Je Zeichen läuft ein eigener Prozess. Unter Last überholt einer den anderen, dann war schon vertauscht, was bei der App ankam.
+      let then, tries = 0; while (tries++ < 4 && !then?.right) { await sleep(1500); await js(`w.r.lag = 0; w.a.ptys.get('t1').typed = ''`); await sleep(2500); then = typed(TEXT); }
+      ok(`${how}: Danach kommt es an, und der Hinweis ist weg`, !!(await until(async () => (await got()) === `${TEXT}\r`, 10)) && !(await find(note, 1)), `${JSON.stringify(await got())}, der Reihe nach zugestellt: ${then.right ? 'ja' : 'nein'}, Versuche: ${tries - 1}`);
+      // Jedes Enter am PC muss jemand gedrückt haben. Eines zu viel gäbe die nächste Frage frei.
+      const went = await js('return w.a.went'), enters = went.filter(([, x]) => x.includes('\r')).length, most = (lost ? 0 : 1) + tries - 1;
+      ok(`${how}: kein Enter, das niemand gedrückt hat`, enters <= most, `${enters} von höchstens ${most}`); if (tries > 2 || enters > most) console.log(`       am PC nach ms: ${went.map(([at, x]) => `${JSON.stringify(x)} ${at - went[0][0]}`).join(', ')}`);
     }
     sh('input keyevent BACK'); await sleep(500);
   },
@@ -229,7 +249,7 @@ const parts = {
   async einfuegen() {
     const got = (id) => js(`return w.a.ptys.get('${id}').typed`), clear = (id) => js(`w.a.ptys.get('${id}').typed = ''`), title = (n) => new RegExp(`^${n} Zeilen? einfügen`);
     const down = async (what) => { for (let i = 0; i < 6; i++) { const x = await find(what, 2); if (x) return tap(what); sh(WIDE ? 'input swipe 1600 1200 1600 500 400' : 'input swipe 540 1700 540 700 300'); await sleep(500); } throw new Error(`nicht zu sehen: ${what}`); };
-    const paste = async () => { const good = () => seen().find((x) => x.desc === 'Einfügen'); if (!good()) { const x = await find(/^Pfeil hoch$/); sh(`input swipe ${x.x + 200} ${x.y} ${x.x - 500} ${x.y} 300`); await sleep(800); } const x = await until(good, 5); sh(`input tap ${x.x} ${x.y}`); await sleep(700); };
+    const paste = async () => { const good = () => seen().find((x) => x.desc === 'Einfügen'); for (let i = 0; i < 4 && !good(); i++) { const x = await find(/^Pfeil (hoch|runter|rechts)$/); sh(`input swipe ${x.x + 200} ${x.y} ${Math.max(10, x.x - 500)} ${x.y} 300`); await sleep(800); } const x = await until(good, 5); sh(`input tap ${x.x} ${x.y}`); await sleep(700); };
     // In die Zwischenablage kommt der Text auf dem Weg, den auch ein Mensch hat: aus dem Schreibfeld ausschneiden
     const cut = async (...lines) => { await board(); await tap(/Bestand (zählen|prüfen)/); await tap(t('session.history')); const x = await until(() => seen().find((v) => /EditText/.test(v.cls)), 15); sh(`input tap ${x.x} ${x.y}`); await sleep(1200); for (const [i, l] of lines.entries()) { if (i) sh('input keyevent ENTER'); await type(l); } sh('input keycombination 113 29; input keyevent CUT'); await sleep(500); sh('input keyevent BACK'); await sleep(500); };
     const shell = async () => { await board(); await tap(t('common.projects')); await tap(/^laden/); await down(/^t4\b/); await find(/PS C:/); inside(); await sleep(1500); };
@@ -363,7 +383,7 @@ const parts = {
     sh('locksettings set-pin 471100 >/dev/null'); try {
       sh(`am force-stop ${app}`); start(); await sleep(3000); await shut('Gerät mit Code, Kopplung mit dem Recht zu arbeiten: Werkbank ist von selbst gesperrt, vom Inhalt ist nichts zu lesen'); sh('input keyevent BACK'); await sleep(1500); snap('gesperrt');
       await tap(t('app.unlock')); await sleep(1500); await pin(); ok('mit dem Code des Geräts offen und verbunden', !!(await find(/Rechnungen als PDF/, 20)) && !!(await again()));
-      await settings(); await tap(t('app.lockNow')); snap('sperre-sofort'); sh('input keyevent HOME'); await sleep(1500); start(); await sleep(2500); await shut('kurz weg und zurück: wieder gesperrt'); await pin(); ok('und wieder offen', !!(await find(new RegExp(`^${t('android.lock')}`), 10)));
+      await settings(); await tap(t('app.lockNow')); snap('sperre-sofort'); sh('input keyevent HOME'); await sleep(1500); start(); await sleep(2500); await shut('kurz weg und zurück: wieder gesperrt'); await pin(); if (!(await find(new RegExp(`^${t('android.lock')}`), 5))) sh('input swipe 540 900 540 1500 600'); ok('und wieder offen', !!(await find(new RegExp(`^${t('android.lock')}`), 10)));
       await tap(new RegExp(`^${t('android.lock')}`)); ok('Ausschalten fragt nach', !!(await find(t('app.lockOffTitle')))); snap('sperre-aus'); await tap(t('app.lockOffGo'));
     } finally { sh('locksettings clear --old 471100 >/dev/null'); }
   },
@@ -379,14 +399,16 @@ const parts = {
   },
   /** Der Weg zum Proxy, wie er draußen ist: über TLS mit einem Zertifikat, das Android selbst prüft. Die Leitung für 127.0.0.1 ist dabei weg, also kann nichts daran vorbei. */
   async tls() {
-    const dir = path.join(tmp, 'tls'), HOST = '10.0.2.2', heard = [], listener = net.createServer((c) => { c.on('error', () => {}).once('data', (d) => { heard.push(d); c.destroy(); }); }).listen(0, '127.0.0.1');
+    // Eine Werkbank, die auf diesem Rechner läuft, fragt jeden neuen Port, ob dort eine Web-App antwortet. Das war nicht das Handy.
+    const curious = (d) => /^GET \/ HTTP\/1\.1\r\naccept: text\/html\r\nHost: localhost:/.test(d.toString('latin1'));
+    const dir = path.join(tmp, 'tls'), HOST = '10.0.2.2', heard = [], listener = net.createServer((c) => { c.on('error', () => {}).once('data', (d) => { if (!curious(d)) heard.push(d); c.destroy(); }); }).listen(0, '127.0.0.1');
     adb('reverse', '--remove-all'); sh(`pm clear ${app} >/dev/null`); trust(null);
     const near = await js(`w.r2 = await w.road('${CODE}'); w.d = await w.pc('Fern-PC', w.r2, '${CODE}'); const now = Date.now(); w.d.set({ projects: [w.project('garten', { lastActivity: now })], sessions: [
       w.session('d1', 'garten', { title: 'Pflanzplan zeichnen', ptyId: 't9', live: { pid: 1, status: 'waiting', waitingFor: 'permission', where: 'hier', startedAt: now - 9e5, statusAt: now }, attention: { reason: 'waiting', at: now }, lastActivity: now })] });
       w.d.term('t9', 'garten', 'd1'); w.d.print('t9', 'Darf ich den Plan anlegen?\\r\\n> '); return Number(new URL(w.r2.url).port)`);
     // Zählt, was hinter TLS ankommt. Der PC spricht direkt mit dem Proxy und zählt hier nicht mit.
-    let behind = 0; const gate = net.createServer((c) => { behind++; const p = net.connect(near, '127.0.0.1'); for (const x of [c, p]) x.setNoDelay(true).on('error', () => {}); c.pipe(p).pipe(c); c.once('close', () => p.destroy()); p.once('close', () => c.destroy()); }).listen(0, '127.0.0.1'); await new Promise((yes) => gate.once('listening', yes));
-    const front = spawn(process.execPath, [path.join(kern, 'probe/tls.mjs'), String(gate.address().port), dir], { stdio: ['ignore', 'pipe', 'inherit'] });
+    let behind = 0; const gate = net.createServer((c) => { c.once('data', (d) => { if (!curious(d)) behind++; }); const p = net.connect(near, '127.0.0.1'); for (const x of [c, p]) x.setNoDelay(true).on('error', () => {}); c.pipe(p).pipe(c); c.once('close', () => p.destroy()); p.once('close', () => c.destroy()); }).listen(0, '127.0.0.1'); await new Promise((yes) => gate.once('listening', yes));
+    const front = spawn(process.execPath, [path.join(kern, 'probe/tls.mjs'), String(gate.address().port), dir], { stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
     try {
       const at = JSON.parse(await new Promise((yes, no) => { readline.createInterface({ input: front.stdout }).once('line', yes); front.once('exit', () => no(new Error('tls.mjs lief nicht an'))); }));
       const speak = async (l) => { lang = l; sh(`cmd locale set-app-locales ${app} --locales ${l}`); await sleep(1500); };
@@ -399,15 +421,15 @@ const parts = {
       await invite('d', undefined, `${HOST}:${at.gut}`); await tap(t('remote.joinGo')); await compare('d', 'gültiges Zertifikat: gekoppelt über wss, gleiche Ziffern'); ok('und erst jetzt kam etwas bis zum Proxy', behind > 0, `${behind} Verbindungen`);
       await tap(/Pflanzplan zeichnen/, 30); await tap(/^Antwort 1$/); ok('Terminal über wss: Die Taste kommt drüben an', !!(await until(async () => (await js(`return w.d.ptys.get('t9').typed`)).includes('1'), 15))); snap('tls-terminal');
       sh(`am force-stop ${app}`); ok('App beendet: drüben ist die Verbindung weg', !!(await until(async () => !(await linked('d')), 60))); start(); ok('neu gestartet: über wss wieder verbunden', !!(await again('d'))); await board(); snap('tls-neustart');
-      front.kill('SIGUSR2'); await sleep(500); await js(`w.r2.cut()`);
+      front.send(''); await sleep(500); await js(`w.r2.cut()`);
       for (const l of ['de', 'en']) { await speak(l); await board(); ok(`Zertifikat läuft bei bestehender Kopplung ab: Die Tafel sagt „${wrong(at.gut)}“`, !!(await find(wrong(at.gut), 40)) && !(await linked('d'))); snap(`tls-tafel-abgelaufen-${l}`); }
-      await speak('de'); front.kill('SIGUSR2'); ok('erneuert: verbindet sich von selbst wieder', !!(await again('d', 120))); await sleep(1500); snap('tls-erneuert');
+      await speak('de'); front.send(''); ok('erneuert: verbindet sich von selbst wieder', !!(await again('d', 120))); await sleep(1500); snap('tls-erneuert');
       // Ein Link mit http:// zu einem fremden Rechner. Die Daten darin sind erfunden.
       const paste = async (host) => { await board(); await tap(t('app.connect')); const no = await find(/^(Don.t allow|Nicht zulassen)$/, 3); if (no) { sh(`input tap ${no.x} ${no.y}`); await sleep(500); } await tap(t('remote.paste')); const f = seen().find((x) => /EditText/.test(x.cls)); sh(`input tap ${f.x} ${f.y}`); await sleep(500); await type(`${host}/koppeln#${Buffer.concat([Buffer.from([1]), randomBytes(80)]).toString('base64url')}`); await tap(t('remote.joinGo')); await sleep(4000); };
       await paste(`http://${HOST}:${listener.address().port}`); snap('klartext'); ok('Link mit http:// zu einem fremden Rechner: Dort kommt nur ein TLS-Handschlag an, nie Klartext', heard.length > 0 && heard.every((d) => d[0] === 0x16 && !/GET|Host:/.test(d.toString('latin1'))), `${heard.length} Versuche`);
       // example.org hat ein öffentlich gültiges Zertifikat und ist kein Proxy
       await paste('https://example.org'); ok('öffentlich gültiges Zertifikat wird angenommen, dort ist nur kein Proxy', !!(await find(t('remote.relayNotProxy', { host: 'example.org' }), 15))); snap('zertifikat-oeffentlich');
-    } finally { lang = 'de'; sh(`cmd locale set-app-locales ${app} --locales de`); trust(null); front.kill('SIGTERM'); listener.close(); gate.close(); }
+    } finally { lang = 'de'; sh(`cmd locale set-app-locales ${app} --locales de`); trust(null); front.disconnect(); listener.close(); gate.close(); }
   },
 };
 

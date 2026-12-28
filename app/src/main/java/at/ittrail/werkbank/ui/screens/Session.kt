@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.compose.ui.zIndex
 import at.ittrail.werkbank.kern.Part
 import at.ittrail.werkbank.kern.Project
 import at.ittrail.werkbank.kern.Rights
@@ -162,7 +163,8 @@ private fun Tabs(terminal: Boolean, modifier: Modifier = Modifier.fillMaxWidth()
   val c = LocalColors.current; val wide = LocalWide.current && !inHead; val big = bigText || inHead
   // Mit offener Tastatur zählt jede Zeile. Gewechselt wird, wenn sie wieder zu ist.
   if (WindowInsets.isImeVisible && LocalWindowInfo.current.containerDpSize.height < 1000.dp) return
-  Row(modifier.then(if (inHead) Modifier else if (wide) Modifier.background(c.table2) else Modifier.lacquer()).selectableGroup().padding(horizontal = if (inHead) 4.dp else 10.dp), Arrangement.spacedBy(4.dp)) {
+  // Über der Liste: Eine Zeile, die halb daruntergerollt ist, reicht als Klickziel weiter hinauf, und für TalkBack wäre der Reiter sonst nur halb so hoch
+  Row(modifier.zIndex(1f).then(if (inHead) Modifier else if (wide) Modifier.background(c.table2) else Modifier.lacquer()).selectableGroup().padding(horizontal = if (inHead) 4.dp else 10.dp), Arrangement.spacedBy(4.dp)) {
     for (term in listOf(false, true)) {
       val on = term == terminal; val ink = if (!on) (if (wide) c.ink2 else c.onLacquer2) else if (term) androidx.compose.ui.graphics.Color(0xFFE4EAE1) else c.ink
       Row(Modifier.padding(top = 5.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)).background(if (!on) androidx.compose.ui.graphics.Color.Transparent else if (term) c.glass else c.table).selectable(on, role = Role.Tab) { pick(term) }.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

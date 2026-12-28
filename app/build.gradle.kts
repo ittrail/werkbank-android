@@ -16,8 +16,8 @@ android {
     applicationId = "at.ittrail.werkbank"
     minSdk = 29
     targetSdk = 36
-    versionCode = 4
-    versionName = "1.3.0"
+    versionCode = 5
+    versionName = "1.4.0"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     // Nur, wofür es den Client-Kern gibt. Andere Bibliotheken bringen mehr mit, und auf so einem Gerät ließe sich die App einspielen und stürzte beim Start ab.
     ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }

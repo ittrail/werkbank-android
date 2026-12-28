@@ -40,8 +40,10 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -96,6 +98,9 @@ fun Entry(spoken: String, open: () -> Unit, modifier: Modifier = Modifier, acts:
     if (acts.isNotEmpty()) Menu(menu != null, { menu = null }, acts, menu ?: DpOffset.Zero)
   }
 }
+
+/** Der Eintrag klappt etwas auf: TalkBack sagt, ob es offen ist, und bietet das Gegenteil an. */
+fun Modifier.foldable(open: Boolean, flip: () -> Unit): Modifier = semantics { if (open) collapse { flip(); true } else expand { flip(); true } }
 
 /** Wischen nach links legt die zwei häufigsten Handgriffe frei. */
 @Composable

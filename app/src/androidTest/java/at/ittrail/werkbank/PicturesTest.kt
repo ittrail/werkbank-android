@@ -10,6 +10,7 @@ import androidx.test.uiautomator.Until
 import at.ittrail.werkbank.kern.AssetKind
 import at.ittrail.werkbank.kern.LiveStatus
 import at.ittrail.werkbank.kern.Repeat
+import at.ittrail.werkbank.state.Line
 import at.ittrail.werkbank.state.Nav
 import at.ittrail.werkbank.state.Place
 import at.ittrail.werkbank.state.Saving
@@ -60,6 +61,8 @@ class PicturesTest {
   /** Nicht zu schnell und nicht zu langsam: Auf einem ausgelasteten Emulator wird das eine zum Tippen, das andere zum Halten */
   private fun down() = ui.swipe(ui.displayWidth / 2, ui.displayHeight * 3 / 4, ui.displayWidth / 2, ui.displayHeight / 6, 24)
 
+  private fun up() = ui.swipe(ui.displayWidth / 2, ui.displayHeight * 2 / 5, ui.displayWidth / 2, ui.displayHeight * 3 / 5, 24)
+
   @Test fun tour() {
     assumeTrue(args.getString("bilder") != null)
     Stage().use { s ->
@@ -78,6 +81,11 @@ class PicturesTest {
       for ((name, x, maybe) in listOf(Triple("nicht-gesendet", quiet, false), Triple("vielleicht-gesendet", quiet, true), Triple("nicht-gesendet-frage", needs, false))) { if (!wants(name)) continue; stage.main { it.open(Place.OfSession(x.id)) }; stage.settle(); shot(name, 900) { s.store.unsent(Lost(checkNotNull(x.ptyId), c.rights(x.id).pc, maybe)) }; s.main { s.store.lost.clear() } }
       if (wants("sitzung-wartet-verlauf")) { stage.main { it.open(Place.OfSession(needs.id)) }; try { tap(words("session.history")); snap("sitzung-wartet-verlauf") } catch (e: IllegalStateException) { missed += "Reiter Verlauf: ${e.message}" } }
       shot("sitzung-arbeitet", 900) { it.open(Place.OfSession(busy.id)) }
+      // Unten Dateien und wer noch arbeitet, dann ein Subagent samt Auftrag aufgeklappt
+      if (wants("subagents")) try {
+        val x = c.sessions().first { it.id.endsWith("demo-1") }; stage.main { it.reset(); it.open(Place.OfSession(x.id)) }; stage.settle(); if (x.ptyId != null) tap(words("session.history")); val h = s.store.histories[x.id]; until("Der Verlauf fehlt") { h.doing.isNotEmpty() }; snap("subagents", 900)
+        val a = h.turns.last().agents.first().title; for (k in 1..12) { if (ui.hasObject(By.descStartsWith(a))) break; up(); stage.settle() }; tapPart(a); until("Der Subagent bleibt leer") { h.lines.any { it is Line.Brief } }; stage.settle(); tapPart(words("session.agentBrief")); snap("subagents-auftrag", 900)
+      } catch (e: IllegalStateException) { missed += "subagents: ${e.message}" }
       shot("sitzung-schlaeft", 900) { it.open(Place.OfSession(asleep.id)) }
       if (away != null) shot("sitzung-anderswo", 900) { it.open(Place.OfSession(away.id)) }
       shot("anhaengen") { it.open(Place.OfSession(asleep.id)); it.sheet = Sheet.Attach(asleep.id) }

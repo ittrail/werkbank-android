@@ -12,6 +12,7 @@ import android.provider.MediaStore
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.WebView
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,6 +53,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -64,6 +66,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
 import androidx.test.espresso.Espresso
 import androidx.test.uiautomator.UiDevice
+import at.ittrail.werkbank.kern.AgentRun
+import at.ittrail.werkbank.kern.Asset
 import at.ittrail.werkbank.kern.AttentionReason
 import at.ittrail.werkbank.kern.Author
 import at.ittrail.werkbank.kern.LiveStatus
@@ -71,6 +75,8 @@ import at.ittrail.werkbank.kern.PeerStatus
 import at.ittrail.werkbank.kern.Repeat
 import at.ittrail.werkbank.kern.Session
 import at.ittrail.werkbank.kern.TermKind
+import at.ittrail.werkbank.state.HistoryOf
+import at.ittrail.werkbank.state.Line
 import at.ittrail.werkbank.state.Place
 import at.ittrail.werkbank.state.Section
 import at.ittrail.werkbank.state.Sheet
@@ -133,8 +139,12 @@ class FlowsTest {
   private fun Stage.ripe(x: Session) = later("Die Tasten bleiben matt") { store.terminals[checkNotNull(x.ptyId)].screen.ready }
   private fun Stage.answer(x: Session, key: String) { val yes = device.targetContext.getString(at.ittrail.werkbank.terminal.R.string.terminal_say_answer, key); waitFor(said(yes)); ripe(x); tap(yes) }
 
+  /** Nur mit einer angesteckten Tastatur schreibt man im Terminal los, ohne vorher darauf zu tippen. `pruefung/tests.sh` lässt sie am PC dran. */
+  private fun Stage.typing() = assumeTrue("nur mit angesteckter Tastatur", device.targetContext.resources.configuration.keyboard != android.content.res.Configuration.KEYBOARD_NOKEYS)
+
   /** Auf dieses Wort hin fragt die Demo gleich nach der ersten Freigabe noch einmal, und jede Antwort braucht dort einen Augenblick. Ein zweiter Tipp träfe eine Frage, die noch niemand gesehen hat. */
   @Test fun zweite_freigabe_gibt_es_erst_wenn_die_frage_dasteht() = on { s ->
+    s.typing()
     val x = s.client.sessions().first { it.ptyId != null && it.live?.status == LiveStatus.IDLE && it.attention == null && s.client.rights(it.id).work }; val term = s.store.terminals[checkNotNull(x.ptyId)]
     s.main { it.open(Place.OfSession(x.id)) }; tap(s.words("app.terminal")); later("Das Terminal ist nicht da") { term.shown && term.had }; s.main { term.send("Hol dir zwei Erlaubnisse") }; until("Sie fragt nicht") { s.client.session(x.id)?.attention?.reason == AttentionReason.WAITING }
     val yes = said(s.device.targetContext.getString(at.ittrail.werkbank.terminal.R.string.terminal_say_answer, "1")); val under = said(s.device.targetContext.getString(at.ittrail.werkbank.terminal.R.string.terminal_answering)); val lost = said(s.device.targetContext.getString(at.ittrail.werkbank.terminal.R.string.terminal_refused)); waitFor(yes.and(isEnabled())); s.ripe(x)
@@ -149,6 +159,7 @@ class FlowsTest {
 
   /** Wer nach einer Freigabe gleich weitertippt, erfährt sofort, dass es nicht hinausging */
   @Test fun verworfenes_steht_sofort_da_und_bleibt_bis_wieder_etwas_hinausgeht() = on { s ->
+    s.typing()
     val x = s.client.needsYou().first { it.ptyId != null && it.attention?.reason == AttentionReason.WAITING }; val lost = s.device.targetContext.getString(at.ittrail.werkbank.terminal.R.string.terminal_refused)
     fun type(key: Int) = s.window { w -> for (a in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) w.dispatchKeyEvent(KeyEvent(a, key)) }
     // Angesagt wird nur, was sich an einer Stelle ändert, die schon da war
@@ -444,7 +455,41 @@ class FlowsTest {
   @Test fun nachrichten_von_claude_sagen_wann() = on { s ->
     val x = s.client.sessions().first { it.ptyId != null && it.live?.status == LiveStatus.IDLE && it.attention == null && s.client.rights(it.id).work }
     s.main { it.open(Place.OfSession(x.id)) }; val last = runBlocking { s.client.history(x.id, null).turns.last { it.by == Author.CLAUDE } }
-    waitFor(said("${s.store.res.dateTime(last.at)}, ${s.words("session.steps", "n" to last.tools.toInt())}", false))
+    // Unten steht das Ende der Antwort. Ihr Kopf kann darüber aus dem Bild sein, denn dazwischen stehen ihre Subagents.
+    ui.onNode(listWith(hasText("Die Tests laufen durch", true))).performScrollToNode(said("${s.store.res.dateTime(last.at)}, ${s.words("session.steps", "n" to last.tools.toInt())}", false))
+  }
+
+  /** Die Sitzung, an deren letzter Antwort Subagents und Dateien hängen. Einer arbeitet noch. */
+  private fun Stage.thread(): HistoryOf {
+    val x = client.sessions().first { it.id.endsWith("demo-1") }; main { it.open(Place.OfSession(x.id)) }; if (x.ptyId != null) tap(words("session.history"))
+    val h = store.histories[x.id]; later("Der Verlauf fehlt") { h.loaded && h.doing.isNotEmpty() }; return h
+  }
+  private fun head(a: AgentRun) = hasContentDescription("${a.title}, ", true).and(hasClickAction())
+  private val shut = SemanticsMatcher.keyIsDefined(SemanticsActions.Expand)
+  private val open = SemanticsMatcher.keyIsDefined(SemanticsActions.Collapse)
+  /** Subagents stehen zugeklappt über dem Text ihrer Antwort, der laufende ganz unten. Aufgeklappt steht darunter, was sie getan haben, und darüber bewegt sich nichts. */
+  @Test fun subagents_auf_und_zuklappen() = on { s ->
+    val h = s.thread(); val (done, stopped) = h.turns.last().agents; val runs = checkNotNull(h.now).agents.single(); val list = listWith(head(runs)); waitFor(said(s.words("session.working")))
+    for ((a, word) in listOf(runs to "session.agentRuns", stopped to "session.agentStopped", done to "session.agentDone")) ui.onNode(list).performScrollToNode(head(a).and(said(s.words(word))).and(shut))
+    // Passt der ganze Verlauf ins Bild, ist darüber noch Platz, und er rückt hinauf
+    val roomy = ui.onAllNodes(hasText(h.turns.first().text)).fetchSemanticsNodes().isNotEmpty(); val top = ui.onNode(head(done)).fetchSemanticsNode().boundsInRoot.top; val brief = said(s.words("session.agentBrief"), false).and(hasClickAction())
+    ui.onNode(head(done)).performClick(); waitFor(head(done).and(open)); waitFor(brief); ui.waitForIdle(); if (!roomy) assertEquals("Die Zeile rutscht weg", top, ui.onNode(head(done)).fetchSemanticsNode().boundsInRoot.top, 4f)
+    // Der Auftrag steht erst da, wenn ihn jemand will
+    val told = runBlocking { s.client.agentHistory(h.id, done.id, null) }.turns; val task = said(told.first().text.substringAfterLast(". ")); ui.onAllNodes(task).assertCountEquals(0); ui.onNode(brief).performSemanticsAction(SemanticsActions.Expand); waitFor(task)
+    // Auch er hat jemanden beauftragt
+    val inner = told.last().agents.single(); ui.onNode(list).performScrollToNode(head(inner).and(shut)); ui.onNode(head(inner)).performSemanticsAction(SemanticsActions.OnClick); later("Der innere Subagent bleibt leer") { h.lines.any { it is Line.Lead && it.depth == 2 } }
+    ui.onNode(list).performScrollToNode(said(s.words("session.agentHistory", "name" to inner.title)))
+    ui.onNode(list).performScrollToNode(head(done)); ui.onNode(head(done)).performSemanticsAction(SemanticsActions.Collapse); waitFor(head(done).and(shut)); assertTrue("Zugeklappt bleibt etwas stehen", h.lines.none { it.depth > 0 })
+    ui.onNode(list).performScrollToNode(head(runs)); ui.onNode(head(runs)).performSemanticsAction(SemanticsActions.Expand); later("Vom laufenden kommt nichts") { h.doing.any { it is Line.Works } }; ui.onNode(list).performScrollToNode(said(s.words("session.agentWorks")))
+  }
+  /** Was du mitgeschickt und was Claude gebaut hat, steht unter der Nachricht und öffnet sich wie auf der Seite Assets */
+  @Test fun dateien_stehen_unter_ihrer_nachricht() = on { s ->
+    val h = s.thread(); later("Die Dateien fehlen") { h.lines.count { it is Line.Files } == 2 }; val (his, yours) = h.lines.filterIsInstance<Line.Files>().map { it.files }; val list = listWith(head(checkNotNull(h.now).agents.single()))
+    fun row(a: Asset) = hasContentDescription("${a.name}, ", true).and(hasClickAction())
+    assertEquals(h.turns.last().assets, his.map { it.id }); for (a in his.asReversed()) ui.onNode(list).performScrollToNode(row(a))
+    // Das Bild ist zu sehen, also steht nicht noch einmal da, dass eines dabei war
+    val photo = yours.single(); ui.onNode(list).performScrollToNode(row(photo)); ui.onAllNodes(said(s.words("session.images", "n" to 1))).assertCountEquals(0)
+    ui.onNode(row(photo)).performClick(); s.main { assertEquals(Place.OfAsset(photo.id), it.top) }
   }
   /** Zwei Knöpfe führen von einer deiner Nachrichten zur nächsten: Jede steht dann oben, und hinter der letzten kommt das Ende */
   @Test fun von_nachricht_zu_nachricht_springen() = on("viele") { s ->
@@ -490,6 +535,18 @@ class FlowsTest {
   @Test fun was_der_pc_nicht_annimmt_wird_gemeldet() = on("ansehen") { s ->
     val x = s.client.sessions().first { it.ptyId != null && !s.client.rights(it.id).work }; s.main { it.open(Place.OfSession(x.id)); s.store.terminals[checkNotNull(x.ptyId)].send("geheim") }
     waitFor(said(s.words("app.unsent"))); ui.onAllNodes(said(s.words("app.sendAgain"))).assertCountEquals(0); ui.onAllNodes(said("geheim")).assertCountEquals(0)
+  }
+
+  /** Ab Werk erlaubt, auch wenn die Übersicht verdeckt ist. Der Schalter sperrt sie sofort und bleibt über einen Neuaufbau */
+  @Test fun bildschirmfotos_lassen_sich_sperren() = on { s ->
+    fun shut(): Boolean { var x = false; s.window { x = it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0 }; return x }
+    val prefs = s.store.prefs; val was = prefs.hideInRecents to prefs.screenshots
+    try {
+      s.main { prefs.hideInRecents = true; prefs.screenshots = true; it.open(Place.Settings) }; later("Bildschirmfotos sind ab Werk gesperrt") { !shut() }
+      val row = said(s.words("android.screenshots")).and(hasClickAction()); ui.onNode(row).performScrollTo().performClick()
+      later("Der Schalter sperrt nicht") { !prefs.screenshots && shut() }; s.rebuild(); later("Nach dem Neuaufbau ist es wieder offen") { shut() }
+      s.main { prefs.screenshots = true }; later("Eingeschaltet bleibt es gesperrt") { !shut() }; s.away(); later("Nach der Rückkehr bleibt es gesperrt") { !shut() }
+    } finally { s.main { prefs.hideInRecents = was.first; prefs.screenshots = was.second } }
   }
 
   /** Datenschutz und Hilfe gehen in den Browser, auf die Seite in der Sprache der App, auch ohne gekoppelten PC */

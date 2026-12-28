@@ -106,7 +106,7 @@ fun ProjectScreen(place: Place.OfProject) {
     HeadText(p.name, if (one != null) t(one.key) else listOf(pc, folds(bare(p.root))).filter { it.isNotEmpty() }.joinToString(), style = Type.title)
   }, actions = { if (hire && short) IconButton("plus", t("project.newAgent"), { nav.sheet = Sheet.NewAgent(p.id) }); Box { IconButton("dots", t("common.moreAbout", "name" to p.name), { menu = true }); Menu(menu, { menu = false }, remember(p, r, res, wide) { projectActs(store, nav, res, p, r, wide).filter { it == null || it.label != res.t("menus.openProject") } }) } }) {
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-      val columns = if (bigText) ((roomWide - 32.dp) / 260.dp).toInt().coerceIn(1, 4) else ((roomWide - 32.dp) / 168.dp).toInt().coerceIn(2, 8)
+      val columns = columnsIn(roomWide - 32.dp)
       if (one != null) Whole(p, r, one, columns) else Overview(p, r, columns)
     }
     if (hire && !short) Box(Modifier.fillMaxWidth().background(c.table2)) { Divider(); Box(Modifier.windowInsetsPadding(pageInsets).padding(horizontal = 14.dp, vertical = 9.dp)) { Button(t("project.newAgent"), { nav.sheet = Sheet.NewAgent(p.id) }, Modifier.then(if (wide) Modifier else Modifier.fillMaxWidth()), Kind.Main, "plus") } }

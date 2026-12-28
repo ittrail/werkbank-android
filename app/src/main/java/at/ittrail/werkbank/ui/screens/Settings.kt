@@ -112,7 +112,8 @@ fun SettingsScreen() {
         var off by remember { mutableStateOf(false) }; val possible = remember(seen) { app.lock.possible }
         SwitchRow(t("android.lock"), possible && store.locks, { on -> if (on) { prefs.lock = true } else if (store.mayWork) off = true else prefs.lock = false }, hint = t(if (possible) "app.lockHint" else "android.lockImpossible"), enabled = possible)
         if (possible && store.locks) Choice(t("app.lockAfter"), listOf(0 to t("app.lockNow"), 60 to t("app.lockMinutes", "n" to 1), 300 to t("app.lockMinutes", "n" to 5), 3600 to t("app.lockHours", "n" to 1)), prefs.lockAfter) { prefs.lockAfter = it }
-        SwitchRow(t("android.hide"), prefs.hideInRecents, { prefs.hideInRecents = it }, hint = t(if (Build.VERSION.SDK_INT >= 33) "android.hideHint" else "android.hideHintOld"))
+        SwitchRow(t("android.hide"), prefs.hideInRecents, { prefs.hideInRecents = it }, hint = t("android.hideHint"))
+        SwitchRow(t("android.screenshots"), prefs.screenshots, { prefs.screenshots = it }, hint = t("android.screenshotsHint"))
         Text(t("app.lost"), SIDE.padding(top = 6.dp), c.ink2, style = Type.second)
         if (off) SheetFrame(t("app.lockOffTitle"), { off = false }, { Foot({ off = false }, t("app.lockOffGo"), true, cancel = t("app.lockKeep")) { prefs.lock = false; off = false } }) { Text(t("app.lockOffText")) }
       }

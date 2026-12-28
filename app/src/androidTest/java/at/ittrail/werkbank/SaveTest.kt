@@ -39,6 +39,8 @@ class SaveTest {
   }
   private fun name(a: Asset) { find(By.clazz("android.widget.EditText").text(a.name), "Der Dialog mit dem Namen der Datei").text = "$PROBE.${a.name.substringAfterLast('.')}" }
   private fun ok() = find(By.res("android:id/button1"), "Der Knopf im Dialog").click()
+  /** Aufgeräumt wird, nachdem die Anzeige schon weg ist */
+  private fun Stage.done() = until("Es wartet weiter") { store.savings.isEmpty() && store.prefs.unfinished.isEmpty() }
   private fun Stage.any() = client.projects().flatMap { client.assets(it.id) }.first { it.name.endsWith(".png") }
   private fun Stage.said(key: String, name: String) = until("Der Satz „$key“ kommt nicht") { store.toasts.any { it.text.key == key && it.text.params.toString().contains(name) } }
 
@@ -63,7 +65,7 @@ class SaveTest {
   }
   @Test fun ohne_platz_sagt_sie_es_und_raeumt_auf() = Stage().use { s ->
     val a = s.client.projects().flatMap { s.client.assets(it.id) }.maxBy { it.size }; assertTrue("Zu klein für diese Probe", a.size > 70_000uL)
-    val at = Uri.parse(VOLL); s.main { s.store.save(a.id, a.name, at) }; s.said("android.saveFull", a.name); until("Es wartet weiter") { s.store.savings.isEmpty() }
+    val at = Uri.parse(VOLL); s.main { s.store.save(a.id, a.name, at) }; s.said("android.saveFull", a.name); s.done()
     val left = checkNotNull(s.app.contentResolver.call(at, "stand", null, null)); assertTrue("Ein Teil war schon geschrieben", left.getInt("written") > 0); assertTrue("Die halbe Datei liegt noch da", left.getBoolean("deleted"))
     assertFalse(s.store.toasts.any { it.text.key == "android.saved" })
   }
@@ -74,7 +76,7 @@ class SaveTest {
   }
   /** Wo sich nichts öffnen lässt, wurde auch nichts angefangen: Eine Datei, die schon da war, bleibt */
   @Test fun was_sich_nicht_oeffnen_laesst_bleibt_unberuehrt() = Stage().use { s ->
-    val a = s.any(); s.main { s.store.save(a.id, a.name, Uri.parse("$VOLL/zu")) }; s.said("android.saveFailed", a.name); until("Es wartet weiter") { s.store.savings.isEmpty() }
+    val a = s.any(); s.main { s.store.save(a.id, a.name, Uri.parse("$VOLL/zu")) }; s.said("android.saveFailed", a.name); s.done()
     assertFalse(checkNotNull(s.app.contentResolver.call(Uri.parse(VOLL), "stand", null, null)).getBoolean("deleted")); assertTrue(s.store.prefs.unfinished.isEmpty())
   }
   private companion object { const val PROBE = "werkbank-probe"; const val VOLL = "content://at.ittrail.werkbank.test.voll/document/1" }

@@ -5,6 +5,7 @@ import at.ittrail.werkbank.kern.Level
 import at.ittrail.werkbank.kern.Project
 import at.ittrail.werkbank.kern.Turn
 import at.ittrail.werkbank.state.Entry
+import at.ittrail.werkbank.state.Known
 import at.ittrail.werkbank.state.Line
 import at.ittrail.werkbank.state.Nav
 import at.ittrail.werkbank.state.Place
@@ -12,7 +13,7 @@ import at.ittrail.werkbank.state.Sent
 import at.ittrail.werkbank.state.Shown
 import at.ittrail.werkbank.state.bare
 import at.ittrail.werkbank.state.join
-import at.ittrail.werkbank.state.lines
+import at.ittrail.werkbank.state.lay
 import at.ittrail.werkbank.state.peerOf
 import at.ittrail.werkbank.text.DayGroup
 import at.ittrail.werkbank.text.clock
@@ -34,6 +35,7 @@ import java.time.ZoneId
 
 class StateTest {
   private fun turn(at: Long, text: String = "$at", by: Author = Author.CLAUDE) = Turn(by, text, at, 0u, 0u)
+  private fun lines(turns: List<Turn>) = lay(Known(turns)).lines
 
   @Test fun `Neues Ende hängt sich an, Gewachsenes ersetzt das Alte`() {
     val (l, joined) = join(listOf(turn(1), turn(2), turn(3, "halb")), listOf(turn(2), turn(3, "ganz"), turn(4)))
